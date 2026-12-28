@@ -1,0 +1,8 @@
+name = "sonara-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# Aktifkan jika Cloudflare R2 bucket sudah dibuat:
+# [[r2_buckets]]
+# binding = "SONARA_FILES"
+# bucket_name = "sonara-files"

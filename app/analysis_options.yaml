@@ -1,0 +1,15 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    deprecated_member_use: ignore
+    deprecated_member_use_from_same_package: ignore
+  exclude:
+    - build/**
+    - .dart_tool/**
+    - windows/**
+    - linux/**
+    - macos/**
+    - ios/**
+    - android/**
+    - "**/Sonara/**"
