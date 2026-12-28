@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../core/services/audio_engine_service.dart';
 import '../../core/theme/settings_provider.dart';
+import '../../core/theme/sonara_motion.dart';
 import '../../core/theme/sonara_tokens.dart';
 import 'map_ridecheck_provider.dart';
 
@@ -952,53 +953,65 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     ),
                   )
                 else ...[
-                  // Floating Google Maps pill search bar
-                  Container(
-                    decoration: BoxDecoration(
-                      color: darkSurface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 14),
-                        const Icon(Icons.search_rounded,
-                            color: Colors.white60, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _searchCtrl,
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 14),
-                            decoration: const InputDecoration(
-                              hintText: 'Cari tujuan atau spot belajar',
-                              hintStyle: TextStyle(color: Colors.white54),
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              filled: false,
-                              isDense: true,
-                              contentPadding:
-                                  EdgeInsets.symmetric(vertical: 12),
+                  // Floating Liquid Glass search bar
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(
+                        sigmaX: settings.glassBlur ? 22 : 0,
+                        sigmaY: settings.glassBlur ? 22 : 0,
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: alphaColor(const Color(0xFF141822), 0.78),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: alphaColor(Colors.white, 0.16),
+                            width: 0.9,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 14),
+                            const Icon(Icons.search_rounded,
+                                color: Colors.white70, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _searchCtrl,
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 14),
+                                decoration: const InputDecoration(
+                                  hintText: 'Cari tujuan atau spot belajar',
+                                  hintStyle: TextStyle(color: Colors.white54),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  filled: false,
+                                  isDense: true,
+                                  contentPadding:
+                                      EdgeInsets.symmetric(vertical: 12),
+                                ),
+                                onSubmitted: (v) => ref
+                                    .read(mapRideCheckProvider.notifier)
+                                    .searchPlaces(v),
+                              ),
                             ),
-                            onSubmitted: (v) => ref
-                                .read(mapRideCheckProvider.notifier)
-                                .searchPlaces(v),
-                          ),
+                            IconButton(
+                              tooltip: 'Suara Navigasi',
+                              onPressed: _cycleVoice,
+                              icon: Icon(
+                                settings.mapVoice == 'off'
+                                    ? Icons.volume_off_rounded
+                                    : Icons.volume_up_rounded,
+                                size: 20,
+                                color: settings.mapVoice == 'off'
+                                    ? Colors.white54
+                                    : accent,
+                              ),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          tooltip: 'Suara Navigasi',
-                          onPressed: _cycleVoice,
-                          icon: Icon(
-                            settings.mapVoice == 'off'
-                                ? Icons.volume_off_rounded
-                                : Icons.volume_up_rounded,
-                            size: 20,
-                            color: settings.mapVoice == 'off'
-                                ? Colors.white54
-                                : accent,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -1385,17 +1398,26 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   }) {
     return Tooltip(
       message: tooltip,
-      child: GestureDetector(
+      child: SonaraPressable(
         onTap: onTap,
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: const Color(0xEB141822),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white12),
+        pressScale: 0.90,
+        child: ClipOval(
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: alphaColor(const Color(0xFF141822), 0.78),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: alphaColor(Colors.white, 0.16),
+                  width: 0.9,
+                ),
+              ),
+              child: Icon(icon, color: Colors.white, size: 20),
+            ),
           ),
-          child: Icon(icon, color: Colors.white, size: 20),
         ),
       ),
     );
@@ -1407,29 +1429,43 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     required VoidCallback onTap,
     bool active = false,
   }) {
-    return GestureDetector(
+    return SonaraPressable(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-        decoration: BoxDecoration(
-          color: active ? const Color(0xFFFF8C38) : const Color(0xEB141822),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: Colors.white, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+      pressScale: 0.94,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              color: active
+                  ? const Color(0xFFFF8C38)
+                  : alphaColor(const Color(0xFF141822), 0.78),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: active
+                    ? const Color(0xFFFFA96B)
+                    : alphaColor(Colors.white, 0.16),
+                width: 0.9,
               ),
             ),
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: Colors.white, size: 16),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

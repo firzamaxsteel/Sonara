@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/update_service.dart';
 import '../../features/desktop/desktop_experience.dart';
@@ -352,11 +353,16 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
               Positioned(
                 left: 88,
                 right: 16,
-                bottom: 10,
+                bottom: 12,
                 child: Center(
                   child: SonaraCurvedNavBar(
                     maxWidth: 660,
                     selectedIndex: safeIndex,
+                    glassBlur: settings.glassBlur,
+                    labelMode: settings.navTabLabelMode,
+                    ambientTint: audio.currentTrack != null
+                        ? Color(audio.currentTrack!.accentHex)
+                        : null,
                     onSelect: (i) => setState(() => _selectedIndex = i),
                     items: _desktopTabs
                         .map((t) => CurvedNavItem(icon: t.icon, label: t.label))
@@ -420,14 +426,55 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
     final content = Stack(
       children: [
         if (!isPeta)
-          IndexedStack(
-            index: safeIndex,
-            children: mobilePages,
+          TweenAnimationBuilder<double>(
+            key: ValueKey('mob_tab_anim_$safeIndex'),
+            tween: Tween<double>(
+              begin: settings.smoothAnimations ? 0.0 : 1.0,
+              end: 1.0,
+            ),
+            duration: const Duration(milliseconds: 220),
+            curve: SonaraMotion.smoothOut,
+            builder: (context, t, child) => Opacity(
+              opacity: t.clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(0, (1 - t) * 8),
+                child: child,
+              ),
+            ),
+            child: IndexedStack(
+              index: safeIndex,
+              children: mobilePages,
+            ),
           ),
         if (_visitedPeta)
           Offstage(
             offstage: !isPeta,
             child: const MapScreen(),
+          ),
+        // Bottom readability fade mask behind floating mini-player & glass dock
+        if (!isPeta && width < 640)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: showBottomPlayer ? 156 : 104,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      alphaColor(Theme.of(context).scaffoldBackgroundColor, 0.0),
+                      alphaColor(
+                        Theme.of(context).scaffoldBackgroundColor,
+                        0.82,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         if (showDynamicIsland)
           Positioned(
@@ -450,22 +497,30 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
           ),
         if (showBottomPlayer)
           Positioned(
-            left: 14,
-            right: 14,
-            bottom: width < 640 ? 104 : 16,
-            child: _FloatingMiniPlayer(
-              track: audio.currentTrack!,
-              isPlaying: audio.isPlaying,
-              isFavorite: audio.isFavorite(audio.currentTrack!.id),
-              progress: trackProgress,
-              glassStyle: settings.glassMiniPlayer && settings.glassBlur,
-              onTap: () => showNowPlayingSheet(context),
-              onToggle: () =>
-                  ref.read(audioEngineProvider.notifier).togglePlayPause(),
-              onToggleFavorite: () => ref
-                  .read(audioEngineProvider.notifier)
-                  .toggleFavorite(audio.currentTrack!.id),
-              onNext: () => ref.read(audioEngineProvider.notifier).playNext(),
+            left: 12,
+            right: 12,
+            bottom: width < 640 ? 84 : 16,
+            child: SafeArea(
+              top: false,
+              bottom: width >= 640,
+              child: _FloatingMiniPlayer(
+                track: audio.currentTrack!,
+                isPlaying: audio.isPlaying,
+                isFavorite: audio.isFavorite(audio.currentTrack!.id),
+                progress: trackProgress,
+                glassStyle: settings.glassMiniPlayer && settings.glassBlur,
+                materialMode: settings.miniPlayerMaterial,
+                onTap: () => showNowPlayingSheet(context),
+                onToggle: () =>
+                    ref.read(audioEngineProvider.notifier).togglePlayPause(),
+                onToggleFavorite: () => ref
+                    .read(audioEngineProvider.notifier)
+                    .toggleFavorite(audio.currentTrack!.id),
+                onNext: () =>
+                    ref.read(audioEngineProvider.notifier).playNext(),
+                onPrevious: () =>
+                    ref.read(audioEngineProvider.notifier).playPrevious(),
+              ),
             ),
           ),
       ],
@@ -501,13 +556,18 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
         children: [
           content,
           Positioned(
-            left: 10,
-            right: 10,
+            left: 12,
+            right: 12,
             bottom: 10,
             child: SafeArea(
               top: false,
               child: SonaraCurvedNavBar(
                 selectedIndex: safeIndex,
+                glassBlur: settings.glassBlur,
+                labelMode: settings.navTabLabelMode,
+                ambientTint: audio.currentTrack != null
+                    ? Color(audio.currentTrack!.accentHex)
+                    : null,
                 onSelect: (i) => setState(() => _selectedIndex = i),
                 items: _mobileTabs
                     .map((t) => CurvedNavItem(icon: t.icon, label: t.label))
@@ -1034,10 +1094,12 @@ class _FloatingMiniPlayer extends StatelessWidget {
   final bool isFavorite;
   final double progress;
   final bool glassStyle;
+  final String materialMode; // 'kaca' | 'polos' | 'warna_lagu' | 'sampul' | 'malam'
   final VoidCallback onTap;
   final VoidCallback onToggle;
   final VoidCallback onToggleFavorite;
   final VoidCallback onNext;
+  final VoidCallback? onPrevious;
 
   const _FloatingMiniPlayer({
     required this.track,
@@ -1045,115 +1107,247 @@ class _FloatingMiniPlayer extends StatelessWidget {
     required this.isFavorite,
     required this.progress,
     required this.glassStyle,
+    this.materialMode = 'kaca',
     required this.onTap,
     required this.onToggle,
     required this.onToggleFavorite,
     required this.onNext,
+    this.onPrevious,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? Colors.white : const Color(0xFF111318);
-    final sub = isDark ? Colors.white60 : const Color(0xFF6B7280);
-    final bg = isDark
-        ? alphaColor(const Color(0xFF181B24), glassStyle ? 0.78 : 0.96)
-        : alphaColor(Colors.white, glassStyle ? 0.84 : 0.98);
-    final sigma = glassStyle ? 22.0 : 0.0;
+    final trackColor = Color(track.accentHex);
+    final forceDarkInk = materialMode == 'malam' ||
+        materialMode == 'sampul' ||
+        materialMode == 'warna_lagu';
+    final useLightFg = isDark || forceDarkInk;
+    final ink = useLightFg ? Colors.white : const Color(0xFF111318);
+    final sub = useLightFg ? Colors.white70 : const Color(0xFF646B7A);
 
-    return SonaraPressable(
-      onTap: onTap,
-      hoverScale: 1.01,
-      pressScale: 0.98,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(999),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: isDark
-                    ? alphaColor(Colors.white, 0.12)
-                    : alphaColor(Colors.white, 0.92),
+    final Color bg;
+    switch (materialMode) {
+      case 'malam':
+        bg = const Color(0xF20C0E14);
+        break;
+      case 'warna_lagu':
+        bg = Color.alphaBlend(
+          alphaColor(trackColor, 0.36),
+          const Color(0xEE14161F),
+        );
+        break;
+      case 'sampul':
+        bg = const Color(0xBB12141C);
+        break;
+      case 'polos':
+        bg = isDark ? const Color(0xFF191C26) : Colors.white;
+        break;
+      case 'kaca':
+      default:
+        bg = isDark
+            ? Color.alphaBlend(
+                alphaColor(trackColor, 0.12),
+                alphaColor(const Color(0xFF1A1D27), glassStyle ? 0.74 : 0.96),
+              )
+            : Color.alphaBlend(
+                alphaColor(trackColor, 0.07),
+                alphaColor(Colors.white, glassStyle ? 0.82 : 0.98),
+              );
+    }
+
+    final sigma =
+        (glassStyle && (materialMode == 'kaca' || materialMode == 'sampul'))
+            ? 26.0
+            : 0.0;
+
+    return GestureDetector(
+      onHorizontalDragEnd: (d) {
+        final vx = d.primaryVelocity ?? 0;
+        if (vx < -360) {
+          HapticFeedback.lightImpact();
+          onNext();
+        } else if (vx > 360 && onPrevious != null) {
+          HapticFeedback.lightImpact();
+          onPrevious!();
+        }
+      },
+      child: SonaraPressable(
+        onTap: onTap,
+        hoverScale: 1.008,
+        pressScale: 0.982,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: [
+              BoxShadow(
+                color: alphaColor(
+                  Colors.black,
+                  (isDark || forceDarkInk) ? 0.34 : 0.10,
+                ),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: alphaColor(Colors.black, isDark ? 0.34 : 0.10),
-                  blurRadius: 20,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 42,
-                  height: 42,
-                  child: SonaraArtworkBox(
-                    artworkUrl: track.artworkUrl,
-                    accentHex: track.accentHex,
-                    borderRadius: 999,
-                    iconSize: 18,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ink,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13.5,
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+              child: Stack(
+                children: [
+                  if (materialMode == 'sampul' &&
+                      track.artworkUrl != null &&
+                      track.artworkUrl!.isNotEmpty)
+                    Positioned.fill(
+                      child: Opacity(
+                        opacity: 0.42,
+                        child: Image.network(
+                          track.artworkUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              const SizedBox.shrink(),
                         ),
                       ),
-                      Text(
-                        track.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: sub, fontSize: 12),
+                    ),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: useLightFg
+                            ? alphaColor(Colors.white, 0.15)
+                            : alphaColor(Colors.white, 0.92),
+                        width: 0.9,
                       ),
-                    ],
+                    ),
+                    child: Row(
+                      children: [
+                        Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            SizedBox(
+                              width: 42,
+                              height: 42,
+                              child: SonaraArtworkBox(
+                                artworkUrl: track.artworkUrl,
+                                accentHex: track.accentHex,
+                                borderRadius: 999,
+                                iconSize: 18,
+                              ),
+                            ),
+                            if (isPlaying)
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: alphaColor(Colors.black, 0.28),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Center(
+                                  child: SonaraMiniEqBars(
+                                    isPlaying: isPlaying,
+                                    color: Colors.white,
+                                    size: 14,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: ink,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                  letterSpacing: -0.15,
+                                ),
+                              ),
+                              Text(
+                                track.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: sub, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: isFavorite ? 'Hapus favorit' : 'Sukai lagu',
+                          icon: Icon(
+                            isFavorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 20,
+                            color: isFavorite ? trackColor : ink,
+                          ),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            onToggleFavorite();
+                          },
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: isPlaying ? 'Jeda' : 'Putar',
+                          icon: Icon(
+                            isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            size: 26,
+                            color: ink,
+                          ),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            onToggle();
+                          },
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'Lagu berikutnya',
+                          icon: Icon(
+                            Icons.fast_forward_rounded,
+                            size: 22,
+                            color: ink,
+                          ),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            onNext();
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    isFavorite
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    size: 20,
-                    color: isFavorite ? const Color(0xFFFF7A1A) : ink,
+                  // Subtle bottom progress hairline inside capsule
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: 0,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: SizedBox(
+                        height: 2.2,
+                        child: LinearProgressIndicator(
+                          value: progress.clamp(0.0, 1.0),
+                          backgroundColor: alphaColor(ink, 0.10),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            useLightFg ? Colors.white70 : trackColor,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  onPressed: onToggleFavorite,
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    size: 26,
-                    color: ink,
-                  ),
-                  onPressed: onToggle,
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    Icons.fast_forward_rounded,
-                    size: 22,
-                    color: ink,
-                  ),
-                  onPressed: onNext,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

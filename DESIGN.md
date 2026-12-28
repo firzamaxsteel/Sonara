@@ -1,6 +1,16 @@
-# Design System: Sonara v1.2.1 (v1.1 Layout + Liquid Glass Backdrop)
+# Design System: Sonara v1.3 (Editorial Liquid Glass + 3D Spatial Stage)
 
-Dokumen ini menjadi sumber kebenaran desain antarmuka untuk **Sonara** di Android, Windows, macOS, dan iOS agar seluruh layar Flutter (`ThemeData`) dan pratinjau web tetap seragam, tenang, dan terasa native.
+Dokumen ini menjadi sumber kebenaran desain antarmuka untuk **Sonara** di Android, Windows, macOS, dan iOS agar seluruh layar Flutter (`ThemeData`) tetap tenang, hidup, dan memiliki identitas khas Sonara.
+
+## 0. Design Contract & Liveliness Dials
+
+- **Design Read**: Aplikasi musik, ruang belajar, dan perjalanan lintas-OS dengan bahasa visual *Editorial Liquid Glass* terinspirasi Apple Music iOS 27 dan ruang 3D Auvalys; dial **ENERGY 2 / RHYTHM 3 / MOTION 2**.
+- **Alasan Keputusan Utama**:
+  - *Palet & Ambient Glow*: Semburat cahaya atas dari warna sampul lagu aktif menghubungkan konten dengan kanvas tanpa membanjiri seluruh halaman dengan gradasi.
+  - *Batas Kaca (Dose Cap)*: Efek `BackdropFilter` dikhususkan pada elemen mengambang (Dock navigasi bawah, Mini Player kapsul, Bar judul kompak saat digulir, dan Kartu Kaca pemutar) agar konten utama tetap tajam.
+  - *Tipografi & Hirarki*: Judul layar besar (`32px`, `w800`, `-0.9` tracking) menyusut mulus menjadi bar kaca kompak saat digulir, sementara seluruh angka durasi, streak, SKS, dan kecepatan memakai `tabularFigures`.
+  - *3 Mode Pemutar + Latar 3D (`Sonara3dPlayerBackdrop`)*: Mode **Tegak** (vertikal editorial), **Klasik** (horizontal 2 kolom), dan **Kartu Kaca** (spatial 3 kolom) berdiri di atas kanvas perspektif 3D berlapis (bola cahaya volumetrik, gelombang aurora 3D, dan sampul/piringan interaktif yang merespons sentuhan miring 3D serta berhenti otomatis saat `prefers-reduced-motion` aktif).
+  - *Cangkang Pengaturan Dikunci*: Halaman `settings_screen.dart` dan komponen `auvalys_settings_widgets.dart` dipertahankan utuh tanpa perubahan.
 
 ## 1. Visual Theme & Atmosphere
 

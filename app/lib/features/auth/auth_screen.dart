@@ -5,6 +5,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/theme/settings_provider.dart';
 import '../../core/theme/sonara_motion.dart';
 import '../../core/theme/sonara_tokens.dart';
+import '../../core/theme/sonara_ui.dart';
 import '../splash/splash_screen.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -141,37 +142,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             ),
                             const SizedBox(height: 20),
 
-                            // Segmented Masuk | Daftar toggle
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? alphaColor(Colors.white, 0.06)
-                                    : alphaColor(Colors.black, 0.05),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: _AuthTabBtn(
-                                      label: 'Masuk',
-                                      active: !_isRegister,
-                                      accent: scheme.primary,
-                                      onTap: () =>
-                                          setState(() => _isRegister = false),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: _AuthTabBtn(
-                                      label: 'Daftar',
-                                      active: _isRegister,
-                                      accent: scheme.primary,
-                                      onTap: () =>
-                                          setState(() => _isRegister = true),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            // Spring Segmented Masuk | Daftar toggle
+                            SonaraSegmented<bool>(
+                              height: 40,
+                              segments: const [
+                                (false, 'Masuk'),
+                                (true, 'Daftar'),
+                              ],
+                              value: _isRegister,
+                              onChanged: (v) => setState(() => _isRegister = v),
                             ),
                             const SizedBox(height: 18),
 
@@ -301,47 +280,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _AuthTabBtn extends StatelessWidget {
-  final String label;
-  final bool active;
-  final Color accent;
-  final VoidCallback onTap;
-
-  const _AuthTabBtn({
-    required this.label,
-    required this.active,
-    required this.accent,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: SonaraMotion.hover,
-        curve: SonaraMotion.smoothOut,
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: active ? accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 13.5,
-            color: active
-                ? Colors.white
-                : alphaColor(Theme.of(context).colorScheme.onSurface, 0.7),
-          ),
-        ),
       ),
     );
   }

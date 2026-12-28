@@ -1,12 +1,16 @@
 import 'dart:async';
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yte;
+
+import '../theme/settings_provider.dart';
 
 enum TrackSource { local, r2, audius, youtube, spotify }
 
@@ -19,7 +23,7 @@ String trackSourceLabel(TrackSource source) {
     case TrackSource.audius:
       return 'Audius';
     case TrackSource.youtube:
-      return 'YouTube';
+      return 'YT Music';
     case TrackSource.spotify:
       return 'Spotify';
   }
@@ -36,7 +40,9 @@ class SonaraTrack {
   final int accentHex;
   final bool isLocalFile;
   final TrackSource source;
-  final String? videoId;
+  final String? videoId; // Primary audio YouTube ID (backward-compatible)
+  final String? audioVideoId; // Studio-duration matched YT Music Topic ID
+  final String? mvVideoId; // Official Music Video YouTube ID
   final String? artworkUrl;
   final int playCount;
 
@@ -52,15 +58,27 @@ class SonaraTrack {
     this.isLocalFile = false,
     this.source = TrackSource.audius,
     this.videoId,
+    this.audioVideoId,
+    this.mvVideoId,
     this.artworkUrl,
     this.playCount = 0,
   });
+
+  String? get effectiveAudioId =>
+      (audioVideoId != null && audioVideoId!.isNotEmpty)
+          ? audioVideoId
+          : videoId;
+
+  bool get hasOfficialMv => mvVideoId != null && mvVideoId!.isNotEmpty;
 
   SonaraTrack copyWith({
     int? playCount,
     TrackSource? source,
     String? videoId,
+    String? audioVideoId,
+    String? mvVideoId,
     String? artworkUrl,
+    Duration? duration,
   }) {
     return SonaraTrack(
       id: id,
@@ -68,12 +86,14 @@ class SonaraTrack {
       artist: artist,
       album: album,
       sourcePathOrUrl: sourcePathOrUrl,
-      duration: duration,
+      duration: duration ?? this.duration,
       reffStart: reffStart,
       accentHex: accentHex,
       isLocalFile: isLocalFile,
       source: source ?? this.source,
       videoId: videoId ?? this.videoId,
+      audioVideoId: audioVideoId ?? this.audioVideoId,
+      mvVideoId: mvVideoId ?? this.mvVideoId,
       artworkUrl: artworkUrl ?? this.artworkUrl,
       playCount: playCount ?? this.playCount,
     );
@@ -107,15 +127,48 @@ class SonaraPlaylist {
   }
 }
 
+class LyricWord {
+  final Duration timestamp;
+  final String text;
+
+  const LyricWord({required this.timestamp, required this.text});
+}
+
 class LyricLine {
   final Duration timestamp;
   final String text;
+  final String? translation;
+  final List<LyricWord> words;
   final bool isSecondSinger;
 
   const LyricLine({
     required this.timestamp,
     required this.text,
+    this.translation,
+    this.words = const [],
     this.isSecondSinger = false,
+  });
+
+  LyricLine copyWith({String? translation}) {
+    return LyricLine(
+      timestamp: timestamp,
+      text: text,
+      translation: translation ?? this.translation,
+      words: words,
+      isSecondSinger: isSecondSinger,
+    );
+  }
+}
+
+class SpotifyImportResult {
+  final String collectionTitle;
+  final String kind; // 'track' | 'playlist' | 'album'
+  final List<SonaraTrack> tracks;
+
+  const SpotifyImportResult({
+    required this.collectionTitle,
+    required this.kind,
+    required this.tracks,
   });
 }
 
@@ -132,6 +185,7 @@ class AudioState {
   final bool autoContinue;
   final int sleepTimerMinutes;
   final bool videoMode;
+  final bool loadingMv;
   final double volume;
   final Duration position;
   final Duration duration;
@@ -149,9 +203,10 @@ class AudioState {
   final double vocalLevel;
   final List<SonaraTrack> onlineResults;
   final bool searchingOnline;
-  final String activeSearchSource; // 'Semua' | 'YouTube' | 'Audius' | 'R2'
+  final String activeSearchSource; // 'Semua' | 'Spotify' | 'YouTube' | 'Audius'
   final List<LyricLine> lyrics;
   final bool loadingLyrics;
+  final String lyricsSource; // 'LRCLIB' | 'YouTube CC' | ''
   final int lyricsOffsetMs;
   final int lyricsSizeIndex; // 0: Kecil, 1: Sedang, 2: Besar
   final List<int> weeklyMinutes; // 7 hari (Sen..Min)
@@ -169,6 +224,7 @@ class AudioState {
     this.autoContinue = true,
     this.sleepTimerMinutes = 0,
     this.videoMode = false,
+    this.loadingMv = false,
     this.volume = 0.85,
     this.position = Duration.zero,
     this.duration = const Duration(minutes: 3, seconds: 20),
@@ -189,6 +245,7 @@ class AudioState {
     this.activeSearchSource = 'Semua',
     this.lyrics = const [],
     this.loadingLyrics = false,
+    this.lyricsSource = '',
     this.lyricsOffsetMs = 0,
     this.lyricsSizeIndex = 1,
     this.weeklyMinutes = const [0, 0, 0, 0, 0, 0, 0],
@@ -212,6 +269,7 @@ class AudioState {
     bool? autoContinue,
     int? sleepTimerMinutes,
     bool? videoMode,
+    bool? loadingMv,
     double? volume,
     Duration? position,
     Duration? duration,
@@ -232,6 +290,7 @@ class AudioState {
     String? activeSearchSource,
     List<LyricLine>? lyrics,
     bool? loadingLyrics,
+    String? lyricsSource,
     int? lyricsOffsetMs,
     int? lyricsSizeIndex,
     List<int>? weeklyMinutes,
@@ -249,6 +308,7 @@ class AudioState {
       autoContinue: autoContinue ?? this.autoContinue,
       sleepTimerMinutes: sleepTimerMinutes ?? this.sleepTimerMinutes,
       videoMode: videoMode ?? this.videoMode,
+      loadingMv: loadingMv ?? this.loadingMv,
       volume: volume ?? this.volume,
       position: position ?? this.position,
       duration: duration ?? this.duration,
@@ -269,6 +329,7 @@ class AudioState {
       activeSearchSource: activeSearchSource ?? this.activeSearchSource,
       lyrics: lyrics ?? this.lyrics,
       loadingLyrics: loadingLyrics ?? this.loadingLyrics,
+      lyricsSource: lyricsSource ?? this.lyricsSource,
       lyricsOffsetMs: lyricsOffsetMs ?? this.lyricsOffsetMs,
       lyricsSizeIndex: lyricsSizeIndex ?? this.lyricsSizeIndex,
       weeklyMinutes: weeklyMinutes ?? this.weeklyMinutes,
@@ -291,14 +352,23 @@ const List<String> soundPresets = [
 
 const List<LyricLine> _sampleLyrics = [
   LyricLine(
-    timestamp: Duration(seconds: 0),
+    timestamp: Duration.zero,
     text: 'Lirik belum tersedia untuk lagu ini.',
   ),
 ];
 
+const List<int> _kSonaraTrackAccents = [
+  0xFFFF7A1A,
+  0xFF169E74,
+  0xFF4B2A8C,
+  0xFFD97706,
+  0xFF2563EB,
+  0xFFE11D48,
+];
+
 const List<SonaraTrack> _defaultTracks = [
   SonaraTrack(
-    id: 'yt_init_1',
+    id: 'sp_init_1',
     title: 'Celengan Rindu',
     artist: 'Fiersa Besari',
     album: 'Tempat Aku Pulang',
@@ -306,11 +376,11 @@ const List<SonaraTrack> _defaultTracks = [
     duration: Duration(minutes: 3, seconds: 42),
     reffStart: Duration(seconds: 58),
     accentHex: 0xFFFF7A1A,
-    source: TrackSource.youtube,
+    source: TrackSource.spotify,
     playCount: 12,
   ),
   SonaraTrack(
-    id: 'yt_init_2',
+    id: 'sp_init_2',
     title: 'Hati-Hati di Jalan',
     artist: 'Tulus',
     album: 'Manusia',
@@ -318,11 +388,11 @@ const List<SonaraTrack> _defaultTracks = [
     duration: Duration(minutes: 4, seconds: 2),
     reffStart: Duration(seconds: 62),
     accentHex: 0xFF169E74,
-    source: TrackSource.youtube,
+    source: TrackSource.spotify,
     playCount: 10,
   ),
   SonaraTrack(
-    id: 'yt_init_3',
+    id: 'sp_init_3',
     title: 'Satu Bulan',
     artist: 'Bernadya',
     album: 'Sialnya, Hidup Harus Tetap Berjalan',
@@ -330,7 +400,7 @@ const List<SonaraTrack> _defaultTracks = [
     duration: Duration(minutes: 3, seconds: 20),
     reffStart: Duration(seconds: 50),
     accentHex: 0xFF4B2A8C,
-    source: TrackSource.youtube,
+    source: TrackSource.spotify,
     playCount: 8,
   ),
 ];
@@ -340,32 +410,115 @@ const List<SonaraPlaylist> _defaultPlaylists = [
     id: 'pl_fokus',
     name: 'Fokus Belajar',
     accentHex: 0xFFFF7A1A,
-    trackIds: ['yt_init_1', 'yt_init_2'],
+    trackIds: ['sp_init_1', 'sp_init_2'],
   ),
   SonaraPlaylist(
     id: 'pl_sore',
     name: 'Perjalanan Sore',
     accentHex: 0xFF169E74,
-    trackIds: ['yt_init_2', 'yt_init_3'],
+    trackIds: ['sp_init_2', 'sp_init_3'],
   ),
   SonaraPlaylist(
     id: 'pl_malam',
     name: 'Teman Lembur',
     accentHex: 0xFF4B2A8C,
-    trackIds: ['yt_init_1', 'yt_init_3'],
+    trackIds: ['sp_init_1', 'sp_init_3'],
   ),
 ];
 
+/// Parses LRC & Enhanced Word-LRC timestamps with millisecond precision.
+List<LyricLine> parseSonaraLrc(String lrc) {
+  final List<LyricLine> out = [];
+  final lineReg = RegExp(r'^\[(\d+):(\d+)(?:[\.:](\d+))?\](.*)$');
+  final wordReg = RegExp(r'<(\d+):(\d+)(?:[\.:](\d+))?>([^<]+)');
+
+  int toMs(String? fracRaw) {
+    if (fracRaw == null || fracRaw.isEmpty) return 0;
+    if (fracRaw.length == 1) return (int.tryParse(fracRaw) ?? 0) * 100;
+    if (fracRaw.length == 2) return (int.tryParse(fracRaw) ?? 0) * 10;
+    return int.tryParse(fracRaw.substring(0, 3)) ?? 0;
+  }
+
+  for (final rawLine in lrc.split('\n')) {
+    final trimmed = rawLine.trim();
+    if (trimmed.isEmpty) continue;
+    final m = lineReg.firstMatch(trimmed);
+    if (m == null) continue;
+
+    final min = int.tryParse(m.group(1) ?? '0') ?? 0;
+    final sec = int.tryParse(m.group(2) ?? '0') ?? 0;
+    final ms = toMs(m.group(3));
+    String body = (m.group(4) ?? '').trim();
+    if (body.isEmpty) continue;
+
+    bool secondSinger = false;
+    if (body.startsWith('v2:') ||
+        body.startsWith('[2]') ||
+        body.toLowerCase().startsWith('duet:')) {
+      secondSinger = true;
+      body = body.replaceFirst(
+        RegExp(r'^(v2:|\[2\]|duet:)\s*', caseSensitive: false),
+        '',
+      );
+    }
+
+    final words = <LyricWord>[];
+    final wordMatches = wordReg.allMatches(body).toList();
+    if (wordMatches.isNotEmpty) {
+      for (final wm in wordMatches) {
+        final wMin = int.tryParse(wm.group(1) ?? '0') ?? 0;
+        final wSec = int.tryParse(wm.group(2) ?? '0') ?? 0;
+        final wMs = toMs(wm.group(3));
+        final wText = (wm.group(4) ?? '').trim();
+        if (wText.isNotEmpty) {
+          words.add(LyricWord(
+            timestamp: Duration(
+              minutes: wMin,
+              seconds: wSec,
+              milliseconds: wMs,
+            ),
+            text: wText,
+          ));
+        }
+      }
+      body = body
+          .replaceAll(RegExp(r'<\d+:\d+(?:[\.:]\d+)?>'), '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+    }
+
+    if (body.isEmpty) continue;
+    out.add(LyricLine(
+      timestamp: Duration(minutes: min, seconds: sec, milliseconds: ms),
+      text: body,
+      words: words,
+      isSecondSinger: secondSinger,
+    ));
+  }
+  return out;
+}
+
 class AudioEngineNotifier extends StateNotifier<AudioState> {
+  final Ref? _ref;
   Player? _player;
+  VideoController? _videoController;
   Timer? _simTimer;
   Timer? _sleepTimer;
   bool _hasLoadedMedia = false;
-  final Dio _dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 8)));
-  final yte.YoutubeExplode _yt = yte.YoutubeExplode();
-  final Map<String, String> _ytStreamCache = {};
 
-  AudioEngineNotifier()
+  final Dio _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 8),
+    receiveTimeout: const Duration(seconds: 10),
+  ));
+  final yte.YoutubeExplode _yt = yte.YoutubeExplode();
+
+  final Map<String, String> _ytAudioUrlCache = {};
+  final Map<String, String> _ytMvUrlCache = {};
+  final Map<String, ({String? audioId, String? mvId})> _dualIdMemoryCache = {};
+
+  VideoController? get videoController => _videoController;
+
+  AudioEngineNotifier([this._ref])
       : super(AudioState(
           library: _defaultTracks,
           queue: _defaultTracks,
@@ -378,10 +531,26 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     unawaited(_loadPopularCatalog());
   }
 
+  String get _apiBaseUrl {
+    try {
+      return _ref?.read(sonaraSettingsProvider).apiBaseUrl.trim() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  String _trackKey(String title, String artist) {
+    return '${artist}__$title'
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+  }
+
   String _cleanYtArtist(String author) {
     return author
         .replaceAll(RegExp(r'\s*-\s*Topic$', caseSensitive: false), '')
         .replaceAll(RegExp(r'\s*VEVO$', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s*Official$', caseSensitive: false), '')
         .trim();
   }
 
@@ -389,12 +558,331 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     return title
         .replaceAll(
           RegExp(
-            r'\s*[\(\[]\s*(official\s*(music\s*)?(video|audio|lyric\s*video|mv)|lyrics?|lirik|hd|4k|audio)\s*[\)\]]',
+            r'\s*[\(\[]\s*(official\s*(music\s*)?(video|audio|lyric\s*video|visualizer|mv)|lyrics?|lirik|hd|4k|audio)\s*[\)\]]',
             caseSensitive: false,
           ),
           '',
         )
         .trim();
+  }
+
+  // ===========================================================================
+  // 1. CLEAN METADATA CATALOG (Spotify / Worker -> iTunes HD -> YT Music)
+  // ===========================================================================
+
+  Future<List<SonaraTrack>> _searchCleanCatalog(
+    String query, {
+    String apiBaseUrl = '',
+    int limit = 14,
+  }) async {
+    final base = (apiBaseUrl.isNotEmpty ? apiBaseUrl : _apiBaseUrl)
+        .replaceAll(RegExp(r'/+$'), '');
+
+    // Tier 1: Cloudflare Worker (/api/music/catalog/search -> Spotify Web API)
+    if (base.isNotEmpty) {
+      try {
+        final res = await _dio.get(
+          '$base/api/music/catalog/search',
+          queryParameters: {'q': query, 'limit': limit},
+        );
+        final data = res.data is Map ? res.data as Map : null;
+        final items = (data?['items'] as List?) ?? const [];
+        if (items.isNotEmpty) {
+          return List.generate(items.length, (i) {
+            final m = items[i] as Map;
+            final durMs = (m['durationMs'] as num?)?.toInt() ?? 200000;
+            final dur = Duration(milliseconds: durMs);
+            final isSp = m['source'] == 'spotify';
+            return SonaraTrack(
+              id: m['id']?.toString() ?? 'cat_$i',
+              title: m['title']?.toString() ?? query,
+              artist: m['artist']?.toString() ?? 'Sonara',
+              album: m['album']?.toString() ?? 'Single',
+              sourcePathOrUrl: '',
+              duration: dur,
+              reffStart: Duration(seconds: (dur.inSeconds * 0.28).round()),
+              accentHex: _kSonaraTrackAccents[i % _kSonaraTrackAccents.length],
+              source: isSp ? TrackSource.spotify : TrackSource.youtube,
+              artworkUrl: m['artworkUrl']?.toString(),
+              playCount: (limit - i).clamp(1, limit),
+            );
+          });
+        }
+      } catch (_) {}
+    }
+
+    // Tier 2: Direct Apple iTunes Search API (Square 600x600 HD covers & exact studio duration)
+    try {
+      final res = await _dio.get(
+        'https://itunes.apple.com/search',
+        queryParameters: {
+          'term': query,
+          'entity': 'song',
+          'country': 'ID',
+          'limit': limit,
+        },
+      );
+      final raw = res.data is String
+          ? jsonDecode(res.data as String) as Map<String, dynamic>
+          : res.data as Map<String, dynamic>;
+      final results = (raw['results'] as List?) ?? const [];
+      if (results.isNotEmpty) {
+        final out = <SonaraTrack>[];
+        for (int i = 0; i < results.length; i++) {
+          final r = results[i] as Map;
+          final title = (r['trackName'] as String?)?.trim() ?? '';
+          final artist = (r['artistName'] as String?)?.trim() ?? '';
+          if (title.isEmpty || artist.isEmpty) continue;
+          final durMs = (r['trackTimeMillis'] as num?)?.toInt() ?? 200000;
+          final dur = Duration(milliseconds: durMs);
+          final art = ((r['artworkUrl100'] as String?) ?? '')
+              .replaceAll('100x100bb', '600x600bb');
+          out.add(SonaraTrack(
+            id: 'cat_${r['trackId'] ?? '${DateTime.now().millisecondsSinceEpoch}_$i'}',
+            title: title,
+            artist: artist,
+            album: (r['collectionName'] as String?)?.trim() ?? 'Single',
+            sourcePathOrUrl: '',
+            duration: dur,
+            reffStart: Duration(seconds: (dur.inSeconds * 0.28).round()),
+            accentHex:
+                _kSonaraTrackAccents[out.length % _kSonaraTrackAccents.length],
+            source: TrackSource.spotify,
+            artworkUrl: art.isNotEmpty ? art : null,
+            playCount: (limit - out.length).clamp(1, limit),
+          ));
+        }
+        if (out.isNotEmpty) return out;
+      }
+    } catch (_) {}
+
+    // Tier 3: Direct YouTube Music search fallback (covers indie/covers/remixes)
+    return _searchYoutubeTracks(query, limit: limit);
+  }
+
+  /// Imports a Spotify Track, Album, or Playlist link into Sonara with clean metadata.
+  Future<SpotifyImportResult?> importSpotifyCollection(
+    String spotifyUrl, {
+    String apiBaseUrl = '',
+  }) async {
+    final cleanUrl = spotifyUrl.trim();
+    final match = RegExp(
+      r'open\.spotify\.com/(?:intl-[a-z]+/)?(track|playlist|album)/([A-Za-z0-9]+)',
+      caseSensitive: false,
+    ).firstMatch(cleanUrl);
+    if (match == null) return null;
+
+    final kind = match.group(1)!.toLowerCase();
+    final spId = match.group(2)!;
+    final base = (apiBaseUrl.isNotEmpty ? apiBaseUrl : _apiBaseUrl)
+        .replaceAll(RegExp(r'/+$'), '');
+
+    List<SonaraTrack> parsedTracks = [];
+    String collectionTitle = 'Koleksi Spotify';
+
+    // Tier 1: Backend Cloudflare Worker importer
+    if (base.isNotEmpty) {
+      try {
+        final res = await _dio.get(
+          '$base/api/music/spotify/import',
+          queryParameters: {'url': cleanUrl},
+        );
+        final data = res.data is Map ? res.data as Map : null;
+        final items = (data?['items'] as List?) ?? const [];
+        collectionTitle =
+            data?['collectionTitle']?.toString() ?? collectionTitle;
+        for (int i = 0; i < items.length; i++) {
+          final m = items[i] as Map;
+          final durMs = (m['durationMs'] as num?)?.toInt() ?? 200000;
+          final dur = Duration(milliseconds: durMs);
+          parsedTracks.add(SonaraTrack(
+            id: m['id']?.toString() ?? 'sp_${spId}_$i',
+            title: m['title']?.toString() ?? 'Track ${i + 1}',
+            artist: m['artist']?.toString() ?? 'Spotify',
+            album: m['album']?.toString() ?? collectionTitle,
+            sourcePathOrUrl: '',
+            duration: dur,
+            reffStart: Duration(seconds: (dur.inSeconds * 0.28).round()),
+            accentHex:
+                _kSonaraTrackAccents[i % _kSonaraTrackAccents.length],
+            source: TrackSource.spotify,
+            artworkUrl: m['artworkUrl']?.toString(),
+          ));
+        }
+      } catch (_) {}
+    }
+
+    // Tier 2: Direct Spotify Public Embed JSON extraction (works without backend!)
+    if (parsedTracks.isEmpty) {
+      try {
+        final res = await _dio.get<String>(
+          'https://open.spotify.com/embed/$kind/$spId',
+          options: Options(responseType: ResponseType.plain),
+        );
+        final html = res.data ?? '';
+        final scriptMatch = RegExp(
+          r'<script id="__NEXT_DATA__" type="application/json">([\s\S]*?)</script>',
+        ).firstMatch(html);
+        if (scriptMatch != null) {
+          final root = jsonDecode(scriptMatch.group(1)!) as Map<String, dynamic>;
+          final entity = (((root['props'] as Map?)?['pageProps'] as Map?)?['state']
+                  as Map?)?['data']?['entity'] as Map?;
+          if (entity != null) {
+            collectionTitle = (entity['name'] ?? entity['title'] ?? collectionTitle)
+                .toString();
+            final coverSources =
+                ((entity['coverArt'] as Map?)?['sources'] as List?) ??
+                    ((entity['visualIdentity'] as Map?)?['image'] as List?) ??
+                    const [];
+            final coverUrl = coverSources.isNotEmpty
+                ? (coverSources.first as Map)['url']?.toString()
+                : null;
+            final trackList = (entity['trackList'] as List?) ?? const [];
+            if (trackList.isNotEmpty) {
+              for (int i = 0; i < trackList.length && i < 50; i++) {
+                final tr = trackList[i] as Map;
+                final durMs = (tr['duration'] as num?)?.toInt() ?? 200000;
+                final dur = Duration(milliseconds: durMs);
+                final uri = tr['uri']?.toString() ?? '';
+                final tid = uri.contains(':') ? uri.split(':').last : '${spId}_$i';
+                parsedTracks.add(SonaraTrack(
+                  id: 'sp_$tid',
+                  title: tr['title']?.toString() ?? 'Track ${i + 1}',
+                  artist: (tr['subtitle']?.toString() ?? 'Spotify')
+                      .replaceAll('\u00A0', ' '),
+                  album: collectionTitle,
+                  sourcePathOrUrl: '',
+                  duration: dur,
+                  reffStart: Duration(seconds: (dur.inSeconds * 0.28).round()),
+                  accentHex:
+                      _kSonaraTrackAccents[i % _kSonaraTrackAccents.length],
+                  source: TrackSource.spotify,
+                  artworkUrl: coverUrl,
+                ));
+              }
+            } else if (entity['title'] != null) {
+              final durMs = (entity['duration'] as num?)?.toInt() ?? 200000;
+              final dur = Duration(milliseconds: durMs);
+              parsedTracks.add(SonaraTrack(
+                id: 'sp_$spId',
+                title: entity['title'].toString(),
+                artist: (entity['subtitle']?.toString() ?? 'Spotify')
+                    .replaceAll('\u00A0', ' '),
+                album: 'Spotify',
+                sourcePathOrUrl: '',
+                duration: dur,
+                reffStart: Duration(seconds: (dur.inSeconds * 0.28).round()),
+                accentHex: _kSonaraTrackAccents.first,
+                source: TrackSource.spotify,
+                artworkUrl: coverUrl,
+              ));
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Tier 3: Spotify oEmbed + iTunes metadata enrichment fallback
+    if (parsedTracks.isEmpty) {
+      try {
+        final res = await _dio.get(
+          'https://open.spotify.com/oembed',
+          queryParameters: {'url': cleanUrl},
+        );
+        final raw = res.data is String
+            ? jsonDecode(res.data as String) as Map<String, dynamic>?
+            : res.data as Map<String, dynamic>?;
+        final spTitle = (raw?['title'] as String?)?.trim() ?? '';
+        if (spTitle.isNotEmpty) {
+          collectionTitle = spTitle;
+          parsedTracks = await _searchCleanCatalog(
+            spTitle,
+            apiBaseUrl: base,
+            limit: kind == 'track' ? 1 : 10,
+          );
+        }
+      } catch (_) {}
+    }
+
+    if (parsedTracks.isEmpty || !mounted) return null;
+
+    // Merge imported tracks into library (deduplicating by id)
+    final existingIds = state.library.map((t) => t.id).toSet();
+    final newTracks =
+        parsedTracks.where((t) => !existingIds.contains(t.id)).toList();
+    final mergedLibrary = [...newTracks, ...state.library];
+
+    List<SonaraPlaylist> updatedPlaylists = state.playlists;
+    if (kind == 'playlist' || kind == 'album') {
+      final plId = 'pl_sp_$spId';
+      final pl = SonaraPlaylist(
+        id: plId,
+        name: collectionTitle,
+        accentHex: 0xFF1DB954,
+        trackIds: parsedTracks.map((t) => t.id).toList(),
+      );
+      updatedPlaylists = [
+        pl,
+        ...state.playlists.where((p) => p.id != plId),
+      ];
+    }
+
+    state = state.copyWith(
+      library: mergedLibrary,
+      playlists: updatedPlaylists,
+      onlineResults: parsedTracks,
+      searchingOnline: false,
+    );
+
+    return SpotifyImportResult(
+      collectionTitle: collectionTitle,
+      kind: kind,
+      tracks: parsedTracks,
+    );
+  }
+
+  Future<List<SonaraTrack>> _searchAudiusTracks(
+    String query, {
+    int limit = 12,
+  }) async {
+    try {
+      final res = await _dio.get(
+        'https://discoveryprovider.audius.co/v1/tracks/search',
+        queryParameters: {'query': query, 'app_name': 'Sonara'},
+      );
+      final data = res.data is Map ? (res.data as Map)['data'] as List? : null;
+      if (data == null || data.isEmpty) return const [];
+      final out = <SonaraTrack>[];
+      for (int i = 0; i < data.length && out.length < limit; i++) {
+        final item = data[i] as Map;
+        final id = item['id']?.toString() ?? '';
+        final title = item['title']?.toString() ?? '';
+        if (id.isEmpty || title.isEmpty) continue;
+        final user = item['user'] as Map?;
+        final art = item['artwork'] as Map?;
+        final durSec = (item['duration'] as num?)?.toInt() ?? 180;
+        final dur = Duration(seconds: durSec);
+        out.add(SonaraTrack(
+          id: 'aud_$id',
+          title: title,
+          artist: user?['name']?.toString() ?? 'Audius Artist',
+          album: item['genre']?.toString() ?? 'Audius',
+          sourcePathOrUrl:
+              'https://discoveryprovider.audius.co/v1/tracks/$id/stream?app_name=Sonara',
+          duration: dur,
+          reffStart: Duration(seconds: (durSec * 0.28).round()),
+          accentHex:
+              _kSonaraTrackAccents[out.length % _kSonaraTrackAccents.length],
+          source: TrackSource.audius,
+          artworkUrl:
+              (art?['480x480'] ?? art?['1000x1000'] ?? art?['150x150'])
+                  ?.toString(),
+        ));
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
   }
 
   Future<List<SonaraTrack>> _searchYoutubeTracks(
@@ -403,14 +891,6 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
   }) async {
     final out = <SonaraTrack>[];
     final seen = <String>{};
-    const palette = [
-      0xFFFF7A1A,
-      0xFF169E74,
-      0xFF4B2A8C,
-      0xFFD97706,
-      0xFF2563EB,
-      0xFFDC2626,
-    ];
     try {
       final results = await _yt.search.search(query);
       for (final v in results) {
@@ -418,21 +898,29 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
         final vid = v.id.value;
         if (vid.isEmpty || !seen.add(vid)) continue;
         final dur = v.duration ?? const Duration(minutes: 3, seconds: 30);
-        // Skip ultra-long mixes (> 15 min) and shorts (< 45 sec)
         if (dur.inSeconds < 45 || dur.inMinutes > 15) continue;
         final cleanTitle = _cleanYtTitle(v.title);
         final cleanArtist = _cleanYtArtist(v.author);
+        final isOfficialMv = RegExp(
+          r'official\s*(music\s*)?(video|mv)',
+          caseSensitive: false,
+        ).hasMatch(v.title);
         out.add(SonaraTrack(
           id: 'yt_$vid',
           title: cleanTitle.isNotEmpty ? cleanTitle : v.title,
           artist: cleanArtist.isNotEmpty ? cleanArtist : v.author,
-          album: 'YouTube',
+          album: v.author.toLowerCase().endsWith('- topic')
+              ? 'YT Music'
+              : 'YouTube',
           sourcePathOrUrl: 'https://www.youtube.com/watch?v=$vid',
           duration: dur,
           reffStart: Duration(seconds: (dur.inSeconds * 0.28).round()),
-          accentHex: palette[out.length % palette.length],
+          accentHex:
+              _kSonaraTrackAccents[out.length % _kSonaraTrackAccents.length],
           source: TrackSource.youtube,
           videoId: vid,
+          audioVideoId: isOfficialMv ? null : vid,
+          mvVideoId: isOfficialMv ? vid : null,
           artworkUrl: v.thumbnails.highResUrl,
           playCount: (limit - out.length).clamp(1, limit),
         ));
@@ -441,8 +929,257 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     return out;
   }
 
+  // ===========================================================================
+  // 2. DUAL-STREAM RESOLUTION: YT MUSIC AUDIO (TOPIC ±3s) vs OFFICIAL MV
+  // ===========================================================================
+
+  /// Finds the studio-duration matched YT Music Topic audio ID so LRCLIB
+  /// timestamps stay synced within ±1-2 seconds.
+  Future<String?> _resolveBestAudioVideoId(SonaraTrack track) async {
+    if (track.audioVideoId != null && track.audioVideoId!.isNotEmpty) {
+      return track.audioVideoId;
+    }
+    final key = _trackKey(track.title, track.artist);
+    final mem = _dualIdMemoryCache[key];
+    if (mem?.audioId != null && mem!.audioId!.isNotEmpty) {
+      return mem.audioId;
+    }
+
+    // Check backend Neon DB cache if configured
+    final cached = await _readBackendStreamCache(track);
+    if (cached?.audioId != null && cached!.audioId!.isNotEmpty) {
+      return cached.audioId;
+    }
+
+    if (track.videoId != null &&
+        track.videoId!.isNotEmpty &&
+        track.mvVideoId != track.videoId) {
+      return track.videoId;
+    }
+
+    try {
+      final results = await _yt.search
+          .search('${track.artist} - ${track.title} official audio');
+      String? bestVid;
+      int bestScore = -999999;
+      final targetSec = track.duration.inSeconds;
+
+      for (final v in results.take(8)) {
+        final vid = v.id.value;
+        if (vid.isEmpty) continue;
+        final durSec = v.duration?.inSeconds ?? targetSec;
+        if (durSec < 45 || durSec > 900) continue;
+
+        final lowerTitle = v.title.toLowerCase();
+        final lowerAuthor = v.author.toLowerCase();
+        int score = 0;
+
+        // Strongly reward YT Music auto-generated Topic tracks & close studio duration
+        if (lowerAuthor.endsWith('- topic')) score += 65;
+        if (lowerTitle.contains('official audio') ||
+            lowerTitle.contains('audio')) {
+          score += 30;
+        }
+        if (lowerTitle.contains('music video') ||
+            lowerTitle.contains('official video') ||
+            lowerTitle.contains(' mv')) {
+          score -= 35; // Avoid MV intros in Audio mode
+        }
+        if (lowerTitle.contains('karaoke') ||
+            lowerTitle.contains('cover') ||
+            lowerTitle.contains('live at')) {
+          score -= 80;
+        }
+
+        if (targetSec > 0) {
+          final diff = (durSec - targetSec).abs();
+          if (diff <= 3) {
+            score += 70;
+          } else if (diff <= 8) {
+            score += 35;
+          } else {
+            score -= min(120, diff * 2);
+          }
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestVid = vid;
+        }
+      }
+
+      if (bestVid != null) {
+        final prev = _dualIdMemoryCache[key];
+        _dualIdMemoryCache[key] = (audioId: bestVid, mvId: prev?.mvId);
+        _updateTrackInState(track.id, audioVideoId: bestVid);
+        unawaited(_writeBackendStreamCache(track, audioId: bestVid));
+      }
+      return bestVid;
+    } catch (_) {
+      return track.videoId;
+    }
+  }
+
+  /// Finds the Official Music Video (MV) YouTube ID for inline 16:9 MV playback.
+  Future<String?> _resolveOfficialMvVideoId(SonaraTrack track) async {
+    if (track.mvVideoId != null && track.mvVideoId!.isNotEmpty) {
+      return track.mvVideoId;
+    }
+    final key = _trackKey(track.title, track.artist);
+    final mem = _dualIdMemoryCache[key];
+    if (mem?.mvId != null && mem!.mvId!.isNotEmpty) {
+      return mem.mvId;
+    }
+
+    final cached = await _readBackendStreamCache(track);
+    if (cached?.mvId != null && cached!.mvId!.isNotEmpty) {
+      return cached.mvId;
+    }
+
+    try {
+      final results = await _yt.search
+          .search('${track.artist} ${track.title} official music video');
+      String? bestVid;
+      int bestScore = -999999;
+
+      for (final v in results.take(8)) {
+        final vid = v.id.value;
+        if (vid.isEmpty) continue;
+        final durSec = v.duration?.inSeconds ?? 210;
+        if (durSec < 60 || durSec > 960) continue;
+
+        final lowerTitle = v.title.toLowerCase();
+        final lowerAuthor = v.author.toLowerCase();
+        int score = 0;
+
+        if (lowerAuthor.endsWith('- topic')) {
+          score -= 90; // Topic videos are static square art, not MVs!
+        }
+        if (lowerAuthor.contains('vevo') ||
+            lowerAuthor.contains(track.artist.toLowerCase().split(',').first.trim())) {
+          score += 45;
+        }
+        if (lowerTitle.contains('official music video') ||
+            lowerTitle.contains('official mv') ||
+            lowerTitle.contains('official video') ||
+            lowerTitle.contains('music video')) {
+          score += 70;
+        } else if (lowerTitle.contains('visualizer') ||
+            lowerTitle.contains('lyric video')) {
+          score += 20;
+        }
+        if (lowerTitle.contains('reaction') ||
+            lowerTitle.contains('karaoke') ||
+            lowerTitle.contains('teaser')) {
+          score -= 90;
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestVid = vid;
+        }
+      }
+
+      if (bestVid != null) {
+        final prev = _dualIdMemoryCache[key];
+        _dualIdMemoryCache[key] = (audioId: prev?.audioId, mvId: bestVid);
+        _updateTrackInState(track.id, mvVideoId: bestVid);
+        unawaited(_writeBackendStreamCache(track, mvId: bestVid));
+      }
+      return bestVid;
+    } catch (_) {
+      return track.effectiveAudioId;
+    }
+  }
+
+  void _updateTrackInState(
+    String trackId, {
+    String? audioVideoId,
+    String? mvVideoId,
+  }) {
+    if (!mounted) return;
+    SonaraTrack patch(SonaraTrack t) {
+      if (t.id != trackId) return t;
+      return t.copyWith(
+        videoId: audioVideoId ?? t.videoId,
+        audioVideoId: audioVideoId ?? t.audioVideoId,
+        mvVideoId: mvVideoId ?? t.mvVideoId,
+      );
+    }
+
+    state = state.copyWith(
+      library: state.library.map(patch).toList(),
+      queue: state.queue.map(patch).toList(),
+      onlineResults: state.onlineResults.map(patch).toList(),
+      currentTrack: state.currentTrack != null
+          ? patch(state.currentTrack!)
+          : null,
+    );
+  }
+
+  Future<({String? audioId, String? mvId, String? lrc})?>
+      _readBackendStreamCache(SonaraTrack track) async {
+    final base = _apiBaseUrl.replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) return null;
+    try {
+      final res = await _dio.get(
+        '$base/api/music/cache',
+        queryParameters: {
+          'key': _trackKey(track.title, track.artist),
+          'title': track.title,
+          'artist': track.artist,
+        },
+      );
+      final data = res.data is Map ? res.data as Map : null;
+      if (data?['found'] != true || data?['entry'] is! Map) return null;
+      final entry = data!['entry'] as Map;
+      final audioId = entry['audio_video_id']?.toString() ?? '';
+      final mvId = entry['mv_video_id']?.toString() ?? '';
+      final lrc = entry['synced_lrc']?.toString() ?? '';
+      if (audioId.isNotEmpty || mvId.isNotEmpty) {
+        _dualIdMemoryCache[_trackKey(track.title, track.artist)] = (
+          audioId: audioId.isNotEmpty ? audioId : null,
+          mvId: mvId.isNotEmpty ? mvId : null,
+        );
+      }
+      return (
+        audioId: audioId.isNotEmpty ? audioId : null,
+        mvId: mvId.isNotEmpty ? mvId : null,
+        lrc: lrc.isNotEmpty ? lrc : null,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeBackendStreamCache(
+    SonaraTrack track, {
+    String? audioId,
+    String? mvId,
+    String? syncedLrc,
+  }) async {
+    final base = _apiBaseUrl.replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) return;
+    try {
+      await _dio.post(
+        '$base/api/music/cache',
+        data: {
+          'trackKey': _trackKey(track.title, track.artist),
+          'title': track.title,
+          'artist': track.artist,
+          'album': track.album,
+          'durationMs': track.duration.inMilliseconds,
+          'artworkUrl': track.artworkUrl ?? '',
+          'audioVideoId': audioId ?? track.effectiveAudioId ?? '',
+          'mvVideoId': mvId ?? track.mvVideoId ?? '',
+          'syncedLrc': syncedLrc ?? '',
+        },
+      );
+    } catch (_) {}
+  }
+
   Future<String?> _resolveYoutubeAudioUrl(String videoId) async {
-    final cached = _ytStreamCache[videoId];
+    final cached = _ytAudioUrlCache[videoId];
     if (cached != null && cached.isNotEmpty) return cached;
     try {
       final manifest = await _yt.videos.streams.getManifest(
@@ -454,12 +1191,12 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
       );
       if (manifest.audioOnly.isNotEmpty) {
         final url = manifest.audioOnly.withHighestBitrate().url.toString();
-        _ytStreamCache[videoId] = url;
+        _ytAudioUrlCache[videoId] = url;
         return url;
       }
       if (manifest.muxed.isNotEmpty) {
         final url = manifest.muxed.withHighestBitrate().url.toString();
-        _ytStreamCache[videoId] = url;
+        _ytAudioUrlCache[videoId] = url;
         return url;
       }
     } catch (_) {
@@ -467,7 +1204,42 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
         final manifest = await _yt.videos.streams.getManifest(videoId);
         if (manifest.audioOnly.isNotEmpty) {
           final url = manifest.audioOnly.withHighestBitrate().url.toString();
-          _ytStreamCache[videoId] = url;
+          _ytAudioUrlCache[videoId] = url;
+          return url;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  /// Resolves a playable video+audio stream URL (720p/1080p muxed or HLS) for inline MV mode.
+  Future<String?> _resolveYoutubeMvUrl(String videoId) async {
+    final cached = _ytMvUrlCache[videoId];
+    if (cached != null && cached.isNotEmpty) return cached;
+    try {
+      final manifest = await _yt.videos.streams.getManifest(
+        videoId,
+        ytClients: const [
+          yte.YoutubeApiClient.safari,
+          yte.YoutubeApiClient.androidVr,
+        ],
+      );
+      if (manifest.muxed.isNotEmpty) {
+        final url = manifest.muxed.withHighestBitrate().url.toString();
+        _ytMvUrlCache[videoId] = url;
+        return url;
+      }
+      if (manifest.hls.isNotEmpty) {
+        final url = manifest.hls.withHighestBitrate().url.toString();
+        _ytMvUrlCache[videoId] = url;
+        return url;
+      }
+    } catch (_) {
+      try {
+        final manifest = await _yt.videos.streams.getManifest(videoId);
+        if (manifest.muxed.isNotEmpty) {
+          final url = manifest.muxed.withHighestBitrate().url.toString();
+          _ytMvUrlCache[videoId] = url;
           return url;
         }
       } catch (_) {}
@@ -477,12 +1249,12 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
 
   Future<void> _loadPopularCatalog() async {
     if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) return;
-    final indo = await _searchYoutubeTracks(
-      'lagu pop indonesia hits terbaru official audio',
+    final indo = await _searchCleanCatalog(
+      'Bernadya Tulus Mahalini Hindia',
       limit: 8,
     );
-    final global = await _searchYoutubeTracks(
-      'top pop hits music official audio',
+    final global = await _searchCleanCatalog(
+      'Olivia Rodrigo Sabrina Carpenter Billie Eilish',
       limit: 6,
     );
     final seen = <String>{};
@@ -519,14 +1291,20 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
         currentTrack: state.isPlaying ? state.currentTrack : loaded.first,
       );
       if (!state.isPlaying) {
-        unawaited(fetchLrclibLyrics(loaded.first.title, loaded.first.artist));
+        unawaited(fetchLyricsForTrack(loaded.first));
       }
     }
   }
 
   void _initPlayer() {
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
+      _player = null;
+      _videoController = null;
+      return;
+    }
     try {
       _player = Player();
+      _videoController = VideoController(_player!);
       _player!.stream.playing.listen((playing) {
         if (mounted) state = state.copyWith(isPlaying: playing);
       });
@@ -538,8 +1316,18 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
           state = state.copyWith(duration: dur);
         }
       });
+      _player!.stream.completed.listen((done) {
+        if (!done || !mounted) return;
+        if (state.repeatOne) {
+          unawaited(seek(Duration.zero));
+          _player?.play();
+        } else if (state.autoContinue) {
+          unawaited(playNext());
+        }
+      });
     } catch (_) {
       _player = null;
+      _videoController = null;
     }
   }
 
@@ -567,12 +1355,13 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
   void createPlaylist(String name) {
     final clean = name.trim();
     if (clean.isEmpty) return;
-    const palette = [0xFFFF7A1A, 0xFF169E74, 0xFF4B2A8C, 0xFF2563EB, 0xFFD97706];
     final pl = SonaraPlaylist(
       id: 'pl_${DateTime.now().millisecondsSinceEpoch}',
       name: clean,
-      accentHex: palette[state.playlists.length % palette.length],
-      trackIds: state.currentTrack != null ? [state.currentTrack!.id] : const [],
+      accentHex: _kSonaraTrackAccents[
+          state.playlists.length % _kSonaraTrackAccents.length],
+      trackIds:
+          state.currentTrack != null ? [state.currentTrack!.id] : const [],
     );
     state = state.copyWith(playlists: [...state.playlists, pl]);
   }
@@ -599,12 +1388,79 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     state = state.copyWith(autoContinue: value);
   }
 
-  void setVideoMode(bool value) {
-    state = state.copyWith(videoMode: value);
+  /// Switches smoothly between Studio Audio (`Lagu`) and Official Music Video (`MV`)
+  /// right inside the player stage.
+  Future<void> setVideoMode(bool enableMv) async {
+    if (state.videoMode == enableMv) return;
+    final track = state.currentTrack;
+    final savedPos = state.position;
+    final savedStudioDur = track?.duration ?? state.duration;
+
+    state = state.copyWith(
+      videoMode: enableMv,
+      loadingMv: enableMv,
+    );
+
+    if (track == null || track.isLocalFile) {
+      state = state.copyWith(loadingMv: false);
+      return;
+    }
+
+    if (_player == null) {
+      state = state.copyWith(loadingMv: false);
+      return;
+    }
+
+    try {
+      if (enableMv) {
+        final mvVid = await _resolveOfficialMvVideoId(track);
+        if (!mounted || !state.videoMode || state.currentTrack?.id != track.id) {
+          return;
+        }
+        final mvUrl =
+            mvVid != null ? await _resolveYoutubeMvUrl(mvVid) : null;
+        if (mvUrl != null && mvUrl.isNotEmpty) {
+          _hasLoadedMedia = true;
+          await _player!.open(Media(mvUrl));
+          await _player!.setVolume(state.volume * 100.0);
+          // Carry playback position across if MV duration is close to studio track
+          await Future<void>.delayed(const Duration(milliseconds: 220));
+          final newDur = _player!.state.duration;
+          if (newDur > Duration.zero &&
+              (newDur.inSeconds - savedStudioDur.inSeconds).abs() <= 10) {
+            await _player!.seek(savedPos);
+          } else if (mvVid != null) {
+            // MV has an intro/outro scene: prefer MV closed captions if available
+            unawaited(_tryOverlayMvCaptions(mvVid));
+          }
+        }
+      } else {
+        final audioVid = await _resolveBestAudioVideoId(track);
+        if (!mounted || state.videoMode || state.currentTrack?.id != track.id) {
+          return;
+        }
+        final audioUrl =
+            audioVid != null ? await _resolveYoutubeAudioUrl(audioVid) : null;
+        if (audioUrl != null && audioUrl.isNotEmpty) {
+          _hasLoadedMedia = true;
+          await _player!.open(Media(audioUrl));
+          await _player!.setVolume(state.volume * 100.0);
+          await _applyLibmpvFilters();
+          if (savedPos < savedStudioDur) {
+            await _player!.seek(savedPos);
+          }
+          unawaited(fetchLyricsForTrack(track));
+        }
+      }
+    } catch (_) {}
+
+    if (mounted) {
+      state = state.copyWith(loadingMv: false);
+    }
   }
 
   void setLyricsOffsetMs(int offsetMs) {
-    state = state.copyWith(lyricsOffsetMs: offsetMs.clamp(-5000, 5000));
+    state = state.copyWith(lyricsOffsetMs: offsetMs.clamp(-15000, 15000));
   }
 
   void cycleLyricsSize() {
@@ -666,7 +1522,8 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
   Future<void> playTrack(SonaraTrack track) async {
     _simTimer?.cancel();
     final updatedLib = state.library
-        .map((t) => t.id == track.id ? t.copyWith(playCount: t.playCount + 1) : t)
+        .map(
+            (t) => t.id == track.id ? t.copyWith(playCount: t.playCount + 1) : t)
         .toList();
     final inQueue = state.queue.any((t) => t.id == track.id);
     final nextQueue = inQueue ? state.queue : [track, ...state.queue];
@@ -678,11 +1535,18 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
       position: Duration.zero,
       duration: track.duration,
       isPlaying: true,
+      loadingMv: state.videoMode && !track.isLocalFile,
     );
 
-    unawaited(fetchLrclibLyrics(track.title, track.artist));
+    unawaited(fetchLyricsForTrack(track));
+
+    // Background prefetch Official MV ID so switching Lagu -> MV is instant
+    if (!track.isLocalFile) {
+      unawaited(_resolveOfficialMvVideoId(track));
+    }
 
     if (_player == null) {
+      state = state.copyWith(loadingMv: false);
       _startSimulatedTicker();
       return;
     }
@@ -690,25 +1554,23 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     String? playableUrl;
     if (track.isLocalFile) {
       playableUrl = track.sourcePathOrUrl;
-    } else if (track.source == TrackSource.youtube) {
-      String? vid = track.videoId;
-      if (vid == null || vid.isEmpty) {
-        final matched = await _searchYoutubeTracks(
-          '${track.title} ${track.artist} official audio',
-          limit: 1,
-        );
-        if (matched.isNotEmpty) {
-          vid = matched.first.videoId;
-        }
+    } else if (state.videoMode) {
+      final mvVid = await _resolveOfficialMvVideoId(track);
+      if (mvVid != null && mvVid.isNotEmpty) {
+        playableUrl = await _resolveYoutubeMvUrl(mvVid);
       }
-      if (vid != null && vid.isNotEmpty) {
-        playableUrl = await _resolveYoutubeAudioUrl(vid);
-      }
-    } else if (track.sourcePathOrUrl.isNotEmpty) {
+    } else if (track.source == TrackSource.audius ||
+        track.source == TrackSource.r2) {
       playableUrl = track.sourcePathOrUrl;
+    } else {
+      final audioVid = await _resolveBestAudioVideoId(track);
+      if (audioVid != null && audioVid.isNotEmpty) {
+        playableUrl = await _resolveYoutubeAudioUrl(audioVid);
+      }
     }
 
     if (!mounted || state.currentTrack?.id != track.id) return;
+    state = state.copyWith(loadingMv: false);
 
     if (playableUrl != null && playableUrl.isNotEmpty) {
       try {
@@ -870,8 +1732,11 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     state = state.copyWith(recentSearches: const []);
   }
 
-  /// Multi-source search: Audius API (full-length legal), Cloudflare Worker YouTube API v3,
-  /// Cloudflare R2 personal tracks, and iTunes preview fallback.
+  /// Multi-source search:
+  /// - Spotify link (`open.spotify.com/track|album|playlist/...`) -> imports clean collection
+  /// - `'Semua'` / `'Spotify'` -> Clean Spotify/iTunes HD metadata (streams via YT Music Topic + Official MV)
+  /// - `'YouTube'` -> Direct YouTube Music / MV search
+  /// - `'Audius'` -> Legal full-length Audius indie stream catalog
   Future<void> searchOnlineCatalog(
     String query, {
     String apiBaseUrl = '',
@@ -884,34 +1749,37 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     }
     final nextRecent = [
       clean,
-      ...state.recentSearches.where((s) => s.toLowerCase() != clean.toLowerCase()),
+      ...state.recentSearches
+          .where((s) => s.toLowerCase() != clean.toLowerCase()),
     ].take(8).toList();
 
     state = state.copyWith(
       searchingOnline: true,
-      activeSearchSource: 'YouTube',
+      activeSearchSource: sourceFilter,
       recentSearches: nextRecent,
     );
 
-    String effectiveQuery = clean;
-    // If user pastes a Spotify track/album/playlist URL, resolve title via Spotify public oEmbed
     if (clean.contains('open.spotify.com/')) {
-      try {
-        final res = await _dio.get(
-          'https://open.spotify.com/oembed',
-          queryParameters: {'url': clean},
-        );
-        final raw = res.data is String
-            ? jsonDecode(res.data as String) as Map<String, dynamic>?
-            : res.data as Map<String, dynamic>?;
-        final spTitle = (raw?['title'] as String?)?.trim() ?? '';
-        if (spTitle.isNotEmpty) {
-          effectiveQuery = '$spTitle official audio';
-        }
-      } catch (_) {}
+      final imported =
+          await importSpotifyCollection(clean, apiBaseUrl: apiBaseUrl);
+      if (imported != null) return;
     }
 
-    final found = await _searchYoutubeTracks(effectiveQuery, limit: 15);
+    List<SonaraTrack> found = const [];
+    if (sourceFilter == 'Audius') {
+      found = await _searchAudiusTracks(clean, limit: 15);
+      if (found.isEmpty) {
+        found = await _searchYoutubeTracks(clean, limit: 12);
+      }
+    } else if (sourceFilter == 'YouTube') {
+      found = await _searchYoutubeTracks(clean, limit: 15);
+    } else {
+      found = await _searchCleanCatalog(
+        clean,
+        apiBaseUrl: apiBaseUrl,
+        limit: 15,
+      );
+    }
 
     if (mounted) {
       state = state.copyWith(onlineResults: found, searchingOnline: false);
@@ -928,7 +1796,7 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     2000,
     4000,
     8000,
-    16000
+    16000,
   ];
 
   List<double> _autoEqOffsets(String profile) {
@@ -974,7 +1842,8 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
         g = g.clamp(-12.0, 12.0);
         if (g.abs() > 0.1) {
           parts.add(
-              'equalizer=f=${_eqFreqs[i]}:t=q:w=1.4:g=${g.toStringAsFixed(1)}');
+            'equalizer=f=${_eqFreqs[i]}:t=q:w=1.4:g=${g.toStringAsFixed(1)}',
+          );
         }
       }
       if (state.roomReverb > 0.05) {
@@ -987,116 +1856,275 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
     } catch (_) {}
   }
 
+  // ===========================================================================
+  // 3. 3-TIER SYNCED LYRICS (Cache -> LRCLIB Duration+ms -> YouTube CC + ID Sub)
+  // ===========================================================================
+
   String _cleanSongQuery(String raw) {
     return raw
         .replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), '')
-        .replaceAll(RegExp(r'\s*-\s*(Remaster.*|Live.*|Radio.*|Acoustic.*)', caseSensitive: false), '')
+        .replaceAll(
+          RegExp(
+            r'\s*-\s*(Remaster.*|Live.*|Radio.*|Acoustic.*|From\s+.*)',
+            caseSensitive: false,
+          ),
+          '',
+        )
         .trim();
   }
 
-  List<LyricLine> _parsePlainLyrics(String plain) {
+  List<LyricLine> _parsePlainLyrics(String plain, Duration totalDur) {
     final lines = plain
         .split('\n')
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
+    if (lines.isEmpty) return const [];
+    final stepMs =
+        (totalDur.inMilliseconds / max(1, lines.length + 1)).round().clamp(
+              2200,
+              5500,
+            );
     return List.generate(
       lines.length,
       (i) => LyricLine(
-        timestamp: Duration(seconds: i * 4),
+        timestamp: Duration(milliseconds: i * stepMs),
         text: lines[i],
       ),
     );
   }
 
   Future<void> fetchLrclibLyrics(String title, String artist) async {
-    state = state.copyWith(loadingLyrics: true);
-    final cleanTitle = _cleanSongQuery(title);
-    final cleanArtist = _cleanSongQuery(artist);
+    final dummy = SonaraTrack(
+      id: 'tmp',
+      title: title,
+      artist: artist,
+      album: '',
+      sourcePathOrUrl: '',
+      duration: state.duration,
+      reffStart: const Duration(seconds: 50),
+      accentHex: 0xFFFF7A1A,
+    );
+    await fetchLyricsForTrack(dummy);
+  }
 
-    // 1. Exact lookup via /api/get
+  Future<void> fetchLyricsForTrack(SonaraTrack track) async {
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    state = state.copyWith(loadingLyrics: true);
+    final cleanTitle = _cleanSongQuery(track.title);
+    final cleanArtist =
+        _cleanSongQuery(track.artist.split(',').first.trim());
+    final targetSec = track.duration.inSeconds;
+
+    // Tier 0: Check backend Neon DB cache first
+    final cached = await _readBackendStreamCache(track);
+    if (cached?.lrc != null && cached!.lrc!.isNotEmpty) {
+      final parsed = parseSonaraLrc(cached.lrc!);
+      if (parsed.isNotEmpty && mounted) {
+        state = state.copyWith(
+          lyrics: parsed,
+          loadingLyrics: false,
+          lyricsSource: 'LRCLIB',
+        );
+        return;
+      }
+    }
+
+    // Tier 1A: Exact LRCLIB lookup WITH duration parameter for studio sync
     try {
+      final params = <String, dynamic>{
+        'track_name': cleanTitle,
+        'artist_name': cleanArtist,
+      };
+      if (targetSec > 30) {
+        params['duration'] = targetSec;
+      }
+      if (track.album.isNotEmpty &&
+          track.album != 'Single' &&
+          track.album != 'YouTube' &&
+          track.album != 'YT Music') {
+        params['album_name'] = _cleanSongQuery(track.album);
+      }
+
       final res = await _dio.get(
         'https://lrclib.net/api/get',
-        queryParameters: {'track_name': cleanTitle, 'artist_name': cleanArtist},
+        queryParameters: params,
       );
       if (res.data is Map) {
         final m = res.data as Map<String, dynamic>;
         final synced = m['syncedLyrics'] as String?;
         if (synced != null && synced.isNotEmpty) {
-          final parsed = _parseLrc(synced);
+          final parsed = parseSonaraLrc(synced);
           if (parsed.isNotEmpty && mounted) {
-            state = state.copyWith(lyrics: parsed, loadingLyrics: false);
+            state = state.copyWith(
+              lyrics: parsed,
+              loadingLyrics: false,
+              lyricsSource: 'LRCLIB',
+            );
+            unawaited(_writeBackendStreamCache(track, syncedLrc: synced));
             return;
           }
-        }
-        final plain = m['plainLyrics'] as String?;
-        if (plain != null && plain.isNotEmpty && mounted) {
-          state = state.copyWith(
-            lyrics: _parsePlainLyrics(plain),
-            loadingLyrics: false,
-          );
-          return;
         }
       }
     } catch (_) {}
 
-    // 2. Fuzzy search via /api/search
+    // Tier 1B: Fuzzy LRCLIB search scored by closest duration match
+    List<LyricLine>? plainFallback;
     try {
       final res = await _dio.get(
         'https://lrclib.net/api/search',
         queryParameters: {'q': '$cleanTitle $cleanArtist'.trim()},
       );
       if (res.data is List && (res.data as List).isNotEmpty) {
-        for (final entry in (res.data as List)) {
-          if (entry is! Map) continue;
+        final list = (res.data as List).whereType<Map>().toList();
+        String? bestSyncedRaw;
+        int bestDiff = 999999;
+
+        for (final entry in list) {
           final synced = entry['syncedLyrics'] as String?;
-          if (synced != null && synced.isNotEmpty) {
-            final parsed = _parseLrc(synced);
-            if (parsed.isNotEmpty && mounted) {
-              state = state.copyWith(lyrics: parsed, loadingLyrics: false);
-              return;
-            }
+          if (synced == null || synced.isEmpty) continue;
+          final entryDur = (entry['duration'] as num?)?.round() ?? targetSec;
+          final diff = targetSec > 0 ? (entryDur - targetSec).abs() : 0;
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestSyncedRaw = synced;
           }
         }
-        final first = (res.data as List).first as Map<String, dynamic>;
-        final plain = first['plainLyrics'] as String?;
-        if (plain != null && plain.isNotEmpty && mounted) {
-          state = state.copyWith(
-            lyrics: _parsePlainLyrics(plain),
-            loadingLyrics: false,
-          );
-          return;
+
+        if (bestSyncedRaw != null) {
+          final parsed = parseSonaraLrc(bestSyncedRaw);
+          if (parsed.isNotEmpty && mounted) {
+            state = state.copyWith(
+              lyrics: parsed,
+              loadingLyrics: false,
+              lyricsSource: 'LRCLIB',
+            );
+            unawaited(
+              _writeBackendStreamCache(track, syncedLrc: bestSyncedRaw),
+            );
+            return;
+          }
+        }
+
+        final plain = list.first['plainLyrics'] as String?;
+        if (plain != null && plain.isNotEmpty) {
+          plainFallback = _parsePlainLyrics(plain, track.duration);
         }
       }
     } catch (_) {}
 
+    // Tier 2: YouTube Official Closed Captions (supports Indonesian translation!)
+    final vid = state.videoMode
+        ? (track.mvVideoId ?? track.effectiveAudioId)
+        : (track.effectiveAudioId ?? track.mvVideoId);
+    if (vid != null && vid.isNotEmpty) {
+      final ccLines = await _fetchYoutubeClosedCaptions(vid);
+      if (ccLines.isNotEmpty && mounted) {
+        state = state.copyWith(
+          lyrics: ccLines,
+          loadingLyrics: false,
+          lyricsSource: 'YouTube CC',
+        );
+        return;
+      }
+    }
+
+    if (plainFallback != null && plainFallback.isNotEmpty && mounted) {
+      state = state.copyWith(
+        lyrics: plainFallback,
+        loadingLyrics: false,
+        lyricsSource: 'LRCLIB',
+      );
+      return;
+    }
+
     if (mounted) {
-      state = state.copyWith(lyrics: _sampleLyrics, loadingLyrics: false);
+      state = state.copyWith(
+        lyrics: _sampleLyrics,
+        loadingLyrics: false,
+        lyricsSource: '',
+      );
     }
   }
 
-  List<LyricLine> _parseLrc(String lrc) {
-    final List<LyricLine> out = [];
-    final reg = RegExp(r'\[(\d+):(\d+)(?:\.(\d+))?\](.*)');
-    int idx = 0;
-    for (final line in lrc.split('\n')) {
-      final m = reg.firstMatch(line.trim());
-      if (m != null) {
-        final min = int.tryParse(m.group(1) ?? '0') ?? 0;
-        final sec = int.tryParse(m.group(2) ?? '0') ?? 0;
-        final text = (m.group(4) ?? '').trim();
-        if (text.isNotEmpty) {
-          out.add(LyricLine(
-            timestamp: Duration(minutes: min, seconds: sec),
-            text: text,
-            isSecondSinger: idx % 4 == 2,
-          ));
-          idx++;
+  /// Overlays MV-specific closed captions when watching an Official MV whose
+  /// theatrical intro shifts studio audio timestamps.
+  Future<void> _tryOverlayMvCaptions(String mvVideoId) async {
+    final cc = await _fetchYoutubeClosedCaptions(mvVideoId);
+    if (cc.length >= 4 && mounted && state.videoMode) {
+      state = state.copyWith(
+        lyrics: cc,
+        lyricsSource: 'YouTube CC',
+        loadingLyrics: false,
+      );
+    }
+  }
+
+  Future<List<LyricLine>> _fetchYoutubeClosedCaptions(String videoId) async {
+    try {
+      final manifest = await _yt.videos.closedCaptions.getManifest(videoId);
+      final nonAuto =
+          manifest.tracks.where((t) => !t.isAutoGenerated).toList();
+      final pool = nonAuto.isNotEmpty ? nonAuto : manifest.tracks;
+      if (pool.isEmpty) return const [];
+
+      // Prefer primary lyric track + optional Indonesian translation track
+      yte.ClosedCaptionTrackInfo primaryInfo = pool.first;
+      yte.ClosedCaptionTrackInfo? indoInfo;
+
+      for (final info in pool) {
+        final code = info.language.code.toLowerCase();
+        if (code.startsWith('id')) {
+          indoInfo ??= info;
+        } else if (code.startsWith('en') ||
+            code.startsWith('ko') ||
+            code.startsWith('ja')) {
+          primaryInfo = info;
         }
       }
+      if (indoInfo != null && primaryInfo.language.code == indoInfo.language.code) {
+        indoInfo = null;
+      }
+
+      final primaryTrack = await _yt.videos.closedCaptions.get(primaryInfo);
+      Map<int, String>? indoBySec;
+      if (indoInfo != null) {
+        try {
+          final trTrack = await _yt.videos.closedCaptions.get(indoInfo);
+          indoBySec = {
+            for (final c in trTrack.captions)
+              c.offset.inSeconds:
+                  c.text.replaceAll('\n', ' ').replaceAll('♪', '').trim(),
+          };
+        } catch (_) {}
+      }
+
+      final out = <LyricLine>[];
+      for (final cap in primaryTrack.captions) {
+        final clean = cap.text
+            .replaceAll('\n', ' ')
+            .replaceAll(RegExp(r'^[♪♫\s]+|[♪♫\s]+$'), '')
+            .trim();
+        if (clean.isEmpty) continue;
+        String? tr;
+        if (indoBySec != null) {
+          tr = indoBySec[cap.offset.inSeconds] ??
+              indoBySec[cap.offset.inSeconds - 1] ??
+              indoBySec[cap.offset.inSeconds + 1];
+          if (tr != null && (tr.isEmpty || tr == clean)) tr = null;
+        }
+        out.add(LyricLine(
+          timestamp: cap.offset,
+          text: clean,
+          translation: tr,
+        ));
+      }
+      return out;
+    } catch (_) {
+      return const [];
     }
-    return out;
   }
 
   @override
@@ -1111,5 +2139,5 @@ class AudioEngineNotifier extends StateNotifier<AudioState> {
 
 final audioEngineProvider =
     StateNotifierProvider<AudioEngineNotifier, AudioState>(
-  (ref) => AudioEngineNotifier(),
+  (ref) => AudioEngineNotifier(ref),
 );

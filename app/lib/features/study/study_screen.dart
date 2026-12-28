@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/audio_engine_service.dart';
+import '../../core/theme/sonara_motion.dart';
 import '../../core/theme/sonara_tokens.dart';
+import '../../core/theme/sonara_ui.dart';
 import 'study_provider.dart';
 
 class StudyScreen extends ConsumerStatefulWidget {
@@ -393,95 +395,39 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
       );
     }
 
+    final c = SonaraColors.of(context);
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(study, scheme),
-            Expanded(
-              child: isDesktop
-                  ? _buildDesktopSplitView(study, scheme)
-                  : _buildCompactOverview(study, scheme),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(StudyState study, ColorScheme scheme) {
-    final isKuliah = study.educationMode == 'kuliah';
-    final sub = study.courses.isEmpty
-        ? (isKuliah ? 'Mode Kuliah · 16 pertemuan' : 'Mode Sekolah · Folder mapel')
-        : (isKuliah
-            ? '${study.courses.length} mata kuliah · ${study.totalCredits} SKS'
-            : '${study.courses.length} mata pelajaran');
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      backgroundColor: c.canvas,
+      body: Stack(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Ruang Belajar',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      sub,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                    ),
-                  ],
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 320,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      alphaColor(c.accent, c.isDark ? 0.22 : 0.14),
+                      alphaColor(c.accent, 0.0),
+                    ],
+                  ),
                 ),
               ),
-              IconButton.filledTonal(
-                tooltip: 'Tambah Folder',
-                onPressed: _showAddCourseDialog,
-                icon: const Icon(Icons.add_rounded, size: 22),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          // Sleek segmented toggle: Kuliah | Sekolah
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Theme.of(context).dividerColor),
             ),
-            child: Row(
+          ),
+          SafeArea(
+            child: Column(
               children: [
+                _buildHeader(study, scheme),
                 Expanded(
-                  child: _modeTab(
-                    label: 'Kuliah',
-                    active: isKuliah,
-                    accent: scheme.primary,
-                    onTap: () => ref
-                        .read(studyProvider.notifier)
-                        .setEducationMode('kuliah'),
-                  ),
-                ),
-                Expanded(
-                  child: _modeTab(
-                    label: 'Sekolah',
-                    active: !isKuliah,
-                    accent: scheme.primary,
-                    onTap: () => ref
-                        .read(studyProvider.notifier)
-                        .setEducationMode('sekolah'),
-                  ),
+                  child: isDesktop
+                      ? _buildDesktopSplitView(study, scheme)
+                      : _buildCompactOverview(study, scheme),
                 ),
               ],
             ),
@@ -491,32 +437,60 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
     );
   }
 
-  Widget _modeTab({
-    required String label,
-    required bool active,
-    required Color accent,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: active
-                ? Colors.white
-                : alphaColor(Theme.of(context).colorScheme.onSurface, 0.65),
+  Widget _buildHeader(StudyState study, ColorScheme scheme) {
+    final c = SonaraColors.of(context);
+    final isKuliah = study.educationMode == 'kuliah';
+    final sub = study.courses.isEmpty
+        ? (isKuliah ? 'Mode Kuliah · 16 pertemuan' : 'Mode Sekolah · Folder mapel')
+        : (isKuliah
+            ? '${study.courses.length} mata kuliah · ${study.totalCredits} SKS'
+            : '${study.courses.length} mata pelajaran');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sub,
+                      style: SonaraType.caption(c.sub).copyWith(
+                        fontFeatures: SonaraType.tabular,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Belajar',
+                      style: SonaraType.largeTitle(c.ink),
+                    ),
+                  ],
+                ),
+              ),
+              SonaraCircleButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Tambah Folder',
+                onTap: _showAddCourseDialog,
+              ),
+            ],
           ),
-        ),
+          const SizedBox(height: 14),
+          // Spring segmented toggle: Kuliah | Sekolah
+          SonaraSegmented<String>(
+            segments: const [
+              ('kuliah', 'Kuliah'),
+              ('sekolah', 'Sekolah'),
+            ],
+            value: study.educationMode,
+            onChanged: (mode) =>
+                ref.read(studyProvider.notifier).setEducationMode(mode),
+          ),
+        ],
       ),
     );
   }
@@ -583,7 +557,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
   }
 
   Widget _buildPomodoroEntryCard(StudyState study, ColorScheme scheme) {
-    return GestureDetector(
+    return SonaraPressable(
       onTap: () =>
           _openPomodoroFocus(study.selectedCourse, study.selectedMeetingNumber),
       child: Container(
@@ -591,7 +565,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
           color: scheme.surface,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: Theme.of(context).dividerColor),
         ),
         child: Row(
@@ -643,14 +617,14 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
         ? '${course.scheduleLabel} · ${course.room}'
         : course.scheduleLabel;
 
-    return GestureDetector(
+    return SonaraPressable(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: scheme.surface,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected
                 ? alphaColor(tint, 0.7)
@@ -762,7 +736,8 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
 
   Widget _buildCompactOverview(StudyState study, ColorScheme scheme) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 120),
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 176),
       children: [
         _buildKrsPinCard(study, scheme),
         if (study.courses.isEmpty)

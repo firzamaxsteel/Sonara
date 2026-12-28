@@ -4,12 +4,12 @@ import 'dart:ui';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/services/audio_engine_service.dart';
 import '../../core/theme/settings_provider.dart';
 import '../../core/theme/sonara_motion.dart';
 import '../../core/theme/sonara_tokens.dart';
+import '../music/player_3d_stage.dart';
 import '../splash/splash_screen.dart';
 
 const Curve kSonaraSmoothOut = Cubic(0.22, 1.0, 0.36, 1.0);
@@ -961,7 +961,6 @@ class _DesktopNowPlayingOverlayState
     final audio = ref.watch(audioEngineProvider);
     final notifier = ref.read(audioEngineProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final track = audio.currentTrack;
     if (track == null) return const SizedBox.shrink();
 
@@ -976,18 +975,24 @@ class _DesktopNowPlayingOverlayState
     final baseLyricFont = [26.0, 34.0, 42.0][audio.lyricsSizeIndex.clamp(0, 2)];
     final lyricSizeLabel =
         ['Kecil', 'Sedang', 'Besar'][audio.lyricsSizeIndex.clamp(0, 2)];
-    final fg = isDark ? Colors.white : const Color(0xFF141824);
-    final fgMuted = alphaColor(fg, 0.45);
-    final surfaceGlass = isDark
-        ? alphaColor(const Color(0xFF14161F), 0.78)
-        : alphaColor(Colors.white, 0.84);
+    final settings = ref.watch(sonaraSettingsProvider);
+    const fg = Colors.white;
+    final fgMuted = alphaColor(fg, 0.48);
+    final surfaceGlass = alphaColor(const Color(0xFF14161F), 0.72);
+    final trackAccent = Color(track.accentHex);
 
     return Material(
-      color: Colors.transparent,
-      child: DesktopAtmosphericBackdrop(
-        track: track,
-        enabled: true,
-        child: Stack(
+      color: const Color(0xFF080A10),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Sonara3dPlayerBackdrop(
+            track: track,
+            isPlaying: audio.isPlaying,
+            settings: settings,
+            accent: trackAccent,
+          ),
+          Stack(
           children: [
             // Main Stage
             Column(
@@ -1169,68 +1174,26 @@ class _DesktopNowPlayingOverlayState
                               ),
                               const SizedBox(width: 40),
 
-                              // Right: Artwork or 16:9 Official Video Frame
+                              // Right: 3D Interactive Artwork or Inline 16:9 Official MV Stage
                               Expanded(
                                 flex: 4,
                                 child: Center(
-                                  child: AspectRatio(
-                                    aspectRatio: audio.videoMode ? 16 / 9 : 1,
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(24),
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: [
-                                            Color(track.accentHex),
-                                            alphaColor(
-                                                Color(track.accentHex), 0.35),
-                                          ],
+                                  child: audio.videoMode
+                                      ? SonaraInlineMvStage(
+                                          track: track,
+                                          controller: notifier.videoController,
+                                          loadingMv: audio.loadingMv,
+                                          accent: trackAccent,
+                                        )
+                                      : Sonara3dCoverStage(
+                                          track: track,
+                                          isPlaying: audio.isPlaying,
+                                          settings: settings,
+                                          accent: trackAccent,
+                                          maxDimension: 360,
+                                          onSwipeNext: notifier.playNext,
+                                          onSwipePrev: notifier.playPrevious,
                                         ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: alphaColor(
-                                                Colors.black, 0.28),
-                                            blurRadius: 32,
-                                            offset: const Offset(0, 14),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Stack(
-                                        alignment: Alignment.center,
-                                        children: [
-                                          SonaraArtworkBox(
-                                            artworkUrl: track.artworkUrl,
-                                            accentHex: track.accentHex,
-                                            borderRadius: 24,
-                                            fallbackIcon: audio.videoMode
-                                                ? Icons.smart_display_rounded
-                                                : Icons.album_rounded,
-                                            iconSize: 74,
-                                          ),
-                                          if (audio.videoMode)
-                                            Positioned(
-                                              bottom: 14,
-                                              child: FilledButton.icon(
-                                                onPressed: () async {
-                                                  final url = track.videoId !=
-                                                          null
-                                                      ? 'https://www.youtube.com/watch?v=${track.videoId}'
-                                                      : 'https://www.youtube.com/results?search_query=${Uri.encodeComponent('${track.title} ${track.artist} official music video')}';
-                                                  await launchUrl(
-                                                      Uri.parse(url));
-                                                },
-                                                icon: const Icon(
-                                                    Icons.open_in_new_rounded,
-                                                    size: 16),
-                                                label: const Text(
-                                                    'Putar MV Resmi'),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
                                 ),
                               ),
                             ],
@@ -1471,6 +1434,7 @@ class _DesktopNowPlayingOverlayState
             ),
           ],
         ),
+        ],
       ),
     );
   }

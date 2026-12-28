@@ -145,16 +145,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: FilledButton(
                   onPressed: () async {
                     try {
-                      final count = await LocalStorageService.importAllBackupJson(
+                      final count =
+                          await LocalStorageService.importAllBackupJson(
                         pasteCtrl.text.trim(),
                         includeSettings: restoreSettings,
                       );
                       await ref.read(sonaraSettingsProvider.notifier).reload();
                       if (ctx.mounted) {
                         Navigator.pop(ctx);
+                      }
+                      if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Berhasil memulihkan $count entri data.'),
+                            content:
+                                Text('Berhasil memulihkan $count entri data.'),
                           ),
                         );
                       }
@@ -217,15 +221,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       (
         icon: Icons.palette_outlined,
         title: 'Tampilan',
-        value: '${brightnessLabel(settings.brightnessMode)} • ${settings.playerLayoutLabel}',
-        keywords: 'tampilan tema gelap terang amoled pemutar tegak klasik kartu kaca mini ambient',
+        value:
+            '${brightnessLabel(settings.brightnessMode)} • ${settings.playerLayoutLabel}',
+        keywords:
+            'tampilan tema gelap terang amoled pemutar tegak klasik kartu kaca mini ambient',
         onTap: () => _pushSubPage(const _AppearanceSettingsPage()),
       ),
       (
         icon: Icons.donut_large_rounded,
         title: 'Dynamic Island dan widget',
-        value: settings.dynamicIslandEnabled ? settings.dynamicIslandPreset : 'Mati',
-        keywords: 'dynamic island widget kapsul kartu siap pakai malam siang embun kristal senja',
+        value: settings.dynamicIslandEnabled
+            ? settings.dynamicIslandPreset
+            : 'Mati',
+        keywords:
+            'dynamic island widget kapsul kartu siap pakai malam siang embun kristal senja',
         onTap: () => _pushSubPage(const _DynamicIslandSettingsPage()),
       ),
       (
@@ -259,11 +268,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         value: 'Cache ${settings.songCacheLimitGb.toStringAsFixed(1)} GB',
         keywords: 'data penyimpanan cache unduhan cadangan backup json riwayat',
         onTap: () => _pushSubPage(
-          _DataSettingsPage(
-            onExport: _exportBackup,
-            onRestore: _openRestoreSheet,
-          ),
-        ),
+              _DataSettingsPage(
+                onExport: _exportBackup,
+                onRestore: _openRestoreSheet,
+              ),
+            ),
       ),
     ];
 
@@ -278,14 +287,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pengaturan', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text('Pengaturan',
+            style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           TextButton(
             onPressed: () async {
               await notifier.resetDefaults();
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Pengaturan dikembalikan ke bawaan.')),
+                const SnackBar(
+                    content: Text('Pengaturan dikembalikan ke bawaan.')),
               );
             },
             child: const Text('Reset'),
@@ -371,7 +382,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         Expanded(
                           child: FilledButton.tonalIcon(
                             onPressed: _exportBackup,
-                            icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                            icon: const Icon(Icons.cloud_upload_outlined,
+                                size: 18),
                             label: const Text('Cadangkan sekarang'),
                           ),
                         ),
@@ -387,7 +399,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ],
                 ),
-
                 AuvalysGroupCard(
                   children: List.generate(filtered.length, (i) {
                     final item = filtered[i];
@@ -400,7 +411,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     );
                   }),
                 ),
-
                 if (q.isEmpty || 'asal musik youtube spotify'.contains(q))
                   AuvalysGroupCard(
                     header: 'ASAL MUSIK',
@@ -429,8 +439,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             settings.copyWith(
                                 ytMusicConnected: !settings.ytMusicConnected),
                           ),
-                          child: Text(
-                              settings.ytMusicConnected ? 'Terhubung' : 'Masuk'),
+                          child: Text(settings.ytMusicConnected
+                              ? 'Terhubung'
+                              : 'Masuk'),
                         ),
                       ),
                       Divider(
@@ -470,7 +481,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ),
-
                 if (session.canAccessAdminPanel && q.isEmpty)
                   AuvalysGroupCard(
                     header: 'SERVER & ADMIN',
@@ -493,7 +503,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             notifier.update(settings.copyWith(
                                 apiBaseUrl: _apiCtrl.text.trim()));
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('URL API tersimpan.')),
+                              const SnackBar(
+                                  content: Text('URL API tersimpan.')),
                             );
                           },
                           child: const Text('Simpan URL API'),
@@ -501,7 +512,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ),
-
                 AuvalysGroupCard(
                   header: 'INFO SONARA',
                   children: [
@@ -518,7 +528,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-
           SafeArea(
             top: false,
             child: Padding(
@@ -609,7 +618,8 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
-                                  color: active ? Colors.white : scheme.onSurface,
+                                  color:
+                                      active ? Colors.white : scheme.onSurface,
                                 ),
                               ),
                             ],
@@ -633,7 +643,6 @@ class _PlaybackSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'SELAMA DIPUTAR',
             children: [
@@ -691,14 +700,17 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                       PickerOption(
                           value: 'pindahkan',
                           label: 'Pindahkan',
-                          description: 'Pindahkan lagu yang sudah ada di antrean'),
+                          description:
+                              'Pindahkan lagu yang sudah ada di antrean'),
                       PickerOption(
                           value: 'tambah_lagi',
                           label: 'Tambah lagi',
                           description: 'Izinkan duplikat di antrean'),
                     ],
                   );
-                  if (res != null) n.update(s.copyWith(queuedSongBehavior: res));
+                  if (res != null) {
+                    n.update(s.copyWith(queuedSongBehavior: res));
+                  }
                 },
               ),
               AuvalysNavRow(
@@ -714,7 +726,8 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                       PickerOption(
                           value: true,
                           label: 'Acak pintar',
-                          description: 'Hindari artis yang sama berturut-turut'),
+                          description:
+                              'Hindari artis yang sama berturut-turut'),
                       PickerOption(
                           value: false,
                           label: 'Acak biasa',
@@ -726,7 +739,6 @@ class _PlaybackSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'SUARA KELUAR & EQUALIZER',
             children: [
@@ -734,16 +746,19 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                 icon: Icons.usb_rounded,
                 title: 'Sekarang lewat',
                 subtitle: '${s.audioPrecision} • 48 kHz',
-                valueText: s.prioritizeUsbDac ? 'DAC USB / Speaker' : 'Speaker ponsel',
+                valueText:
+                    s.prioritizeUsbDac ? 'DAC USB / Speaker' : 'Speaker ponsel',
                 onTap: () async {
                   final res = await showAuvalysOptionSheet<String>(
                     context,
                     title: 'Presisi Audio Keluar',
                     currentValue: s.audioPrecision,
                     options: const [
-                      PickerOption(value: '16-bit', label: '16-bit (Standar CD)'),
+                      PickerOption(
+                          value: '16-bit', label: '16-bit (Standar CD)'),
                       PickerOption(value: '24-bit', label: '24-bit (Hi-Res)'),
-                      PickerOption(value: '32-bit', label: '32-bit Float (DAC)'),
+                      PickerOption(
+                          value: '32-bit', label: '32-bit Float (DAC)'),
                     ],
                   );
                   if (res != null) n.update(s.copyWith(audioPrecision: res));
@@ -752,13 +767,15 @@ class _PlaybackSettingsPage extends ConsumerWidget {
               AuvalysNavRow(
                 icon: Icons.equalizer_rounded,
                 title: 'Bentuk suara & Equalizer',
-                subtitle: 'Mode ${s.eqMode.toUpperCase()} • Auto Preamp ${s.eqAutoPreamp ? "ON" : "OFF"}',
+                subtitle:
+                    'Mode ${s.eqMode.toUpperCase()} • Auto Preamp ${s.eqAutoPreamp ? "ON" : "OFF"}',
                 valueText: s.eqPreset,
                 onTap: () => _openEqSheet(context, ref),
               ),
               AuvalysNavRow(
                 title: 'Kenyaringan lagu',
-                valueText: s.loudnessMode == 'asli' ? 'Asli tiap lagu' : 'Seragam',
+                valueText:
+                    s.loudnessMode == 'asli' ? 'Asli tiap lagu' : 'Seragam',
                 onTap: () async {
                   final res = await showAuvalysOptionSheet<String>(
                     context,
@@ -780,14 +797,14 @@ class _PlaybackSettingsPage extends ConsumerWidget {
               ),
               SwitchListTile(
                 title: const Text('Utamakan DAC USB',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                    style:
+                        TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
                 subtitle: const Text('Dipakai begitu DAC tersambung'),
                 value: s.prioritizeUsbDac,
                 onChanged: (v) => n.update(s.copyWith(prioritizeUsbDac: v)),
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'MUSIK MULAI & BERHENTI',
             children: [
@@ -802,8 +819,10 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                     title: 'Saat aplikasi dibuka',
                     currentValue: s.onAppOpenAction,
                     options: const [
-                      PickerOption(value: 'lanjutkan', label: 'Lanjutkan antrean'),
-                      PickerOption(value: 'diam', label: 'Jangan putar otomatis'),
+                      PickerOption(
+                          value: 'lanjutkan', label: 'Lanjutkan antrean'),
+                      PickerOption(
+                          value: 'diam', label: 'Jangan putar otomatis'),
                     ],
                   );
                   if (res != null) n.update(s.copyWith(onAppOpenAction: res));
@@ -855,7 +874,8 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                   final res = await showAuvalysOptionSheet<String>(
                     context,
                     title: 'Saat aplikasi lain bersuara',
-                    subtitle: 'Pilih Tetap putar agar musik tidak berhenti saat main game',
+                    subtitle:
+                        'Pilih Tetap putar agar musik tidak berhenti saat main game',
                     currentValue: s.onOtherAudioAction,
                     options: const [
                       PickerOption(value: 'jeda', label: 'Jeda sementara'),
@@ -863,7 +883,9 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                       PickerOption(value: 'tetap', label: 'Tetap putar'),
                     ],
                   );
-                  if (res != null) n.update(s.copyWith(onOtherAudioAction: res));
+                  if (res != null) {
+                    n.update(s.copyWith(onOtherAudioAction: res));
+                  }
                 },
               ),
               AuvalysNavRow(
@@ -889,9 +911,11 @@ class _PlaybackSettingsPage extends ConsumerWidget {
               ),
               SwitchListTile(
                 title: const Text('Tetap putar saat aplikasi ditutup',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                    style:
+                        TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
                 value: s.keepPlayingWhenClosed,
-                onChanged: (v) => n.update(s.copyWith(keepPlayingWhenClosed: v)),
+                onChanged: (v) =>
+                    n.update(s.copyWith(keepPlayingWhenClosed: v)),
               ),
             ],
           ),
@@ -955,7 +979,8 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                   SegmentedButton<String>(
                     segments: const [
                       ButtonSegment(value: 'basic', label: Text('Basic')),
-                      ButtonSegment(value: 'pro', label: Text('Pro (Parametrik)')),
+                      ButtonSegment(
+                          value: 'pro', label: Text('Pro (Parametrik)')),
                     ],
                     selected: {s.eqMode},
                     onSelectionChanged: (v) =>
@@ -1016,7 +1041,6 @@ class _LyricsSettingsPage extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
         children: [
           LyricsLivePreviewCard(settings: s),
-
           AuvalysGroupCard(
             header: 'GAYA & SUSUNAN BARIS',
             padding: const EdgeInsets.all(14),
@@ -1054,7 +1078,6 @@ class _LyricsSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'SAAT LAGU BERJALAN',
             children: [
@@ -1066,7 +1089,8 @@ class _LyricsSettingsPage extends ConsumerWidget {
               ),
               SwitchListTile(
                 title: const Text('Ikuti baris yang dinyanyikan'),
-                subtitle: const Text('Mati: lirik diam di tempat kamu menggulirnya'),
+                subtitle:
+                    const Text('Mati: lirik diam di tempat kamu menggulirnya'),
                 value: s.lyricsFollowPlayback,
                 onChanged: (v) => n.update(s.copyWith(lyricsFollowPlayback: v)),
               ),
@@ -1083,7 +1107,6 @@ class _LyricsSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'SENTUHAN, LAYAR & BAHASA LAIN',
             children: [
@@ -1124,7 +1147,8 @@ class _LyricsSettingsPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _openLyricsLanguageSheet(BuildContext context, WidgetRef ref) async {
+  Future<void> _openLyricsLanguageSheet(
+      BuildContext context, WidgetRef ref) async {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -1207,7 +1231,8 @@ class _AppearanceSettingsPage extends ConsumerWidget {
               AuvalysNavRow(
                 icon: Icons.color_lens_outlined,
                 title: 'Tema',
-                subtitle: '${brightnessLabel(s.brightnessMode)} • ${presetLabel(s.colorPreset)} • ${s.glassStyleMode == 'kaca' ? 'Kaca' : 'Padat'}',
+                subtitle:
+                    '${brightnessLabel(s.brightnessMode)} • ${presetLabel(s.colorPreset)} • ${s.glassStyleMode == 'kaca' ? 'Kaca' : 'Padat'}',
                 valueText: '${(s.fontScale * 100).round()}%',
                 showDivider: false,
                 onTap: () => Navigator.of(context).push(
@@ -1216,7 +1241,6 @@ class _AppearanceSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'SAAT MUSIK DIPUTAR (TAMPILAN PEMUTAR)',
             padding: const EdgeInsets.all(14),
@@ -1258,7 +1282,8 @@ class _AppearanceSettingsPage extends ConsumerWidget {
                     currentValue: s.playerCardBg,
                     options: const [
                       PickerOption(value: 'sampul', label: 'Sampul lagu'),
-                      PickerOption(value: 'foto_sendiri', label: 'Foto sendiri'),
+                      PickerOption(
+                          value: 'foto_sendiri', label: 'Foto sendiri'),
                     ],
                   );
                   if (res != null) n.update(s.copyWith(playerCardBg: res));
@@ -1339,7 +1364,8 @@ class _AppearanceSettingsPage extends ConsumerWidget {
                   final res = await showAuvalysOptionSheet<String>(
                     context,
                     title: 'Gerak layar (Mode Ambient)',
-                    subtitle: 'Horizontal: kiri card song & kanan lirik; Vertikal: card song clean',
+                    subtitle:
+                        'Horizontal: kiri card song & kanan lirik; Vertikal: card song clean',
                     currentValue: s.screenMotionMode,
                     options: const [
                       PickerOption(value: 'ambient', label: 'Mode ambient'),
@@ -1378,7 +1404,6 @@ class _AppearanceSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'PEMUTAR MINI',
             padding: const EdgeInsets.all(14),
@@ -1407,7 +1432,6 @@ class _AppearanceSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'SAAT MENJELAJAH & NAVIGASI',
             children: [
@@ -1509,7 +1533,8 @@ class _ThemeDetailPage extends ConsumerWidget {
                       (m) => ChoiceChip(
                         label: Text(brightnessLabel(m)),
                         selected: s.brightnessMode == m,
-                        onSelected: (_) => n.update(s.copyWith(brightnessMode: m)),
+                        onSelected: (_) =>
+                            n.update(s.copyWith(brightnessMode: m)),
                       ),
                     )
                     .toList(),
@@ -1530,7 +1555,6 @@ class _ThemeDetailPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'WARNA & CAHAYA SAMPUL',
             padding: const EdgeInsets.all(14),
@@ -1555,20 +1579,24 @@ class _ThemeDetailPage extends ConsumerWidget {
                 value: s.dynamicCoverInMusic,
                 onChanged: (v) => n.update(s.copyWith(dynamicCoverInMusic: v)),
               ),
-              Text('Cahaya sampul', style: Theme.of(context).textTheme.bodySmall),
+              Text('Cahaya sampul',
+                  style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 6),
               SegmentedButton<SonaraCoverGlow>(
                 segments: const [
-                  ButtonSegment(value: SonaraCoverGlow.off, label: Text('Mati')),
-                  ButtonSegment(value: SonaraCoverGlow.subtle, label: Text('Tipis')),
-                  ButtonSegment(value: SonaraCoverGlow.full, label: Text('Penuh')),
+                  ButtonSegment(
+                      value: SonaraCoverGlow.off, label: Text('Mati')),
+                  ButtonSegment(
+                      value: SonaraCoverGlow.subtle, label: Text('Tipis')),
+                  ButtonSegment(
+                      value: SonaraCoverGlow.full, label: Text('Penuh')),
                 ],
                 selected: {s.coverGlow},
-                onSelectionChanged: (v) => n.update(s.copyWith(coverGlow: v.first)),
+                onSelectionChanged: (v) =>
+                    n.update(s.copyWith(coverGlow: v.first)),
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'HURUF & UKURAN TAMPILAN',
             padding: const EdgeInsets.all(14),
@@ -1583,7 +1611,9 @@ class _ThemeDetailPage extends ConsumerWidget {
                     currentValue: s.fontFamilyName,
                     options: const [
                       PickerOption(value: 'Bawaan', label: 'Bawaan Sistem'),
-                      PickerOption(value: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans'),
+                      PickerOption(
+                          value: 'Plus Jakarta Sans',
+                          label: 'Plus Jakarta Sans'),
                       PickerOption(value: 'Inter', label: 'Inter'),
                       PickerOption(value: 'Manrope', label: 'Manrope'),
                       PickerOption(value: 'Outfit', label: 'Outfit'),
@@ -1603,7 +1633,8 @@ class _ThemeDetailPage extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Ukuran tampilan (Skala ${(s.fontScale * 100).round()}%)',
+                    Text(
+                        'Ukuran tampilan (Skala ${(s.fontScale * 100).round()}%)',
                         style: Theme.of(context).textTheme.bodySmall),
                     Slider(
                       value: s.fontScale.clamp(0.85, 1.25),
@@ -1649,7 +1680,6 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
         children: [
           DynamicIslandLivePreview(settings: s),
-
           AuvalysGroupCard(
             children: [
               SwitchListTile(
@@ -1661,7 +1691,6 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'GAYA & SIAP PAKAI',
             padding: const EdgeInsets.all(14),
@@ -1707,14 +1736,15 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'ATUR (KETUK UNTUK BUKA SUB-MENU)',
             children: [
               AuvalysNavRow(
                 icon: Icons.light_mode_outlined,
                 title: 'Warna dan cahaya',
-                valueText: s.diRimLight ? 'Pendar ${s.diGlowPercent.round()}%' : 'Polos',
+                valueText: s.diRimLight
+                    ? 'Pendar ${s.diGlowPercent.round()}%'
+                    : 'Polos',
                 onTap: () => _openDiColorSheet(context, ref),
               ),
               AuvalysNavRow(
@@ -1738,7 +1768,8 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
               AuvalysNavRow(
                 icon: Icons.aspect_ratio_rounded,
                 title: 'Letak dan ukuran',
-                valueText: s.diDockTop ? 'Tempel atas' : '${s.diOffsetY.round()} px',
+                valueText:
+                    s.diDockTop ? 'Tempel atas' : '${s.diOffsetY.round()} px',
                 onTap: () => _openDiPositionSheet(context, ref),
               ),
               AuvalysNavRow(
@@ -1754,13 +1785,13 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           OutlinedButton.icon(
             onPressed: () async {
               await n.resetDynamicIsland();
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Dynamic Island dikembalikan ke awal.')),
+                const SnackBar(
+                    content: Text('Dynamic Island dikembalikan ke awal.')),
               );
             },
             icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -1867,7 +1898,8 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
                     value: s.diShowCover,
                     onChanged: (v) => n.update(s.copyWith(diShowCover: v)),
                   ),
-                  Text('Teks di Kapsul', style: Theme.of(ctx).textTheme.bodySmall),
+                  Text('Teks di Kapsul',
+                      style: Theme.of(ctx).textTheme.bodySmall),
                   const SizedBox(height: 6),
                   SegmentedButton<String>(
                     segments: const [
@@ -1889,7 +1921,8 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
                   SegmentedButton<String>(
                     segments: const [
                       ButtonSegment(value: 'batang', label: Text('Batang')),
-                      ButtonSegment(value: 'gelombang', label: Text('Gelombang')),
+                      ButtonSegment(
+                          value: 'gelombang', label: Text('Gelombang')),
                       ButtonSegment(value: 'titik', label: Text('Titik')),
                     ],
                     selected: {s.diEqShape},
@@ -1911,7 +1944,8 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
                     value: s.diCapsuleHeightDp.clamp(30, 48),
                     min: 30,
                     max: 48,
-                    onChanged: (v) => n.update(s.copyWith(diCapsuleHeightDp: v)),
+                    onChanged: (v) =>
+                        n.update(s.copyWith(diCapsuleHeightDp: v)),
                   ),
                 ],
               ),
@@ -1952,7 +1986,8 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
                             .titleLarge
                             ?.copyWith(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 12),
-                    DynamicIslandLivePreview(settings: s, showExpandedCard: true),
+                    DynamicIslandLivePreview(
+                        settings: s, showExpandedCard: true),
                     Text('Susunan', style: Theme.of(ctx).textTheme.bodySmall),
                     const SizedBox(height: 6),
                     SegmentedButton<String>(
@@ -1988,17 +2023,20 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Artis'),
                       value: s.diCardShowArtist,
-                      onChanged: (v) => n.update(s.copyWith(diCardShowArtist: v)),
+                      onChanged: (v) =>
+                          n.update(s.copyWith(diCardShowArtist: v)),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Lirik'),
                       value: s.diCardShowLyrics,
-                      onChanged: (v) => n.update(s.copyWith(diCardShowLyrics: v)),
+                      onChanged: (v) =>
+                          n.update(s.copyWith(diCardShowLyrics: v)),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Waktu lagu (Hanya pada susunan Kartu)'),
+                      title:
+                          const Text('Waktu lagu (Hanya pada susunan Kartu)'),
                       value: s.diCardShowTime,
                       onChanged: (v) => n.update(s.copyWith(diCardShowTime: v)),
                     ),
@@ -2006,22 +2044,26 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Tombol putar'),
                       value: s.diCardShowPlayBtn,
-                      onChanged: (v) => n.update(s.copyWith(diCardShowPlayBtn: v)),
+                      onChanged: (v) =>
+                          n.update(s.copyWith(diCardShowPlayBtn: v)),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Tombol suka'),
                       value: s.diCardShowLikeBtn,
-                      onChanged: (v) => n.update(s.copyWith(diCardShowLikeBtn: v)),
+                      onChanged: (v) =>
+                          n.update(s.copyWith(diCardShowLikeBtn: v)),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Slider volume'),
                       value: s.diCardShowVolume,
-                      onChanged: (v) => n.update(s.copyWith(diCardShowVolume: v)),
+                      onChanged: (v) =>
+                          n.update(s.copyWith(diCardShowVolume: v)),
                     ),
                     const SizedBox(height: 6),
-                    Text('Ikon tombol', style: Theme.of(ctx).textTheme.bodySmall),
+                    Text('Ikon tombol',
+                        style: Theme.of(ctx).textTheme.bodySmall),
                     const SizedBox(height: 6),
                     SegmentedButton<String>(
                       segments: const [
@@ -2149,7 +2191,8 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Tampil di mode landscape'),
                     value: s.diShowInLandscape,
-                    onChanged: (v) => n.update(s.copyWith(diShowInLandscape: v)),
+                    onChanged: (v) =>
+                        n.update(s.copyWith(diShowInLandscape: v)),
                   ),
                 ],
               ),
@@ -2190,8 +2233,10 @@ class _DynamicIslandSettingsPage extends ConsumerWidget {
                   const SizedBox(height: 6),
                   SegmentedButton<String>(
                     segments: const [
-                      ButtonSegment(value: 'buka_kartu', label: Text('Buka kartu')),
-                      ButtonSegment(value: 'putar_jeda', label: Text('Putar/Jeda')),
+                      ButtonSegment(
+                          value: 'buka_kartu', label: Text('Buka kartu')),
+                      ButtonSegment(
+                          value: 'putar_jeda', label: Text('Putar/Jeda')),
                       ButtonSegment(value: 'buka_app', label: Text('Buka app')),
                     ],
                     selected: {s.diTapAction},
@@ -2235,7 +2280,6 @@ class _PerformanceSettingsPage extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
         children: [
           PerformanceBarsCard(settings: s),
-
           AuvalysGroupCard(
             header: 'MODE PERFORMA',
             padding: const EdgeInsets.all(14),
@@ -2267,21 +2311,20 @@ class _PerformanceSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'RINCIAN 9 EFEK',
             children: [
               SwitchListTile(
                 title: const Text('Kaca buram'),
                 value: s.glassBlur,
-                onChanged: (v) =>
-                    n.update(s.copyWith(glassBlur: v, performanceMode: 'kustom')),
+                onChanged: (v) => n.update(
+                    s.copyWith(glassBlur: v, performanceMode: 'kustom')),
               ),
               SwitchListTile(
                 title: const Text('Lensa kaca'),
                 value: s.glassLens,
-                onChanged: (v) =>
-                    n.update(s.copyWith(glassLens: v, performanceMode: 'kustom')),
+                onChanged: (v) => n.update(
+                    s.copyWith(glassLens: v, performanceMode: 'kustom')),
               ),
               SwitchListTile(
                 title: const Text('Blur baris lirik'),
@@ -2441,7 +2484,8 @@ class _GeneralSettingsPage extends ConsumerWidget {
                     title: 'Bahasa menu',
                     currentValue: s.appLanguage,
                     options: const [
-                      PickerOption(value: 'Indonesia', label: 'Bahasa Indonesia'),
+                      PickerOption(
+                          value: 'Indonesia', label: 'Bahasa Indonesia'),
                       PickerOption(value: 'English', label: 'English'),
                     ],
                   );
@@ -2456,7 +2500,6 @@ class _GeneralSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'YANG TAMPIL & KABAR RILIS',
             children: [
@@ -2473,7 +2516,8 @@ class _GeneralSettingsPage extends ConsumerWidget {
               ),
               SwitchListTile(
                 title: const Text('Pantau rilis baru'),
-                subtitle: const Text('Dari artis yang kamu ikuti & sering putar'),
+                subtitle:
+                    const Text('Dari artis yang kamu ikuti & sering putar'),
                 value: s.releaseRadarEnabled,
                 onChanged: (v) => n.update(s.copyWith(releaseRadarEnabled: v)),
               ),
@@ -2484,7 +2528,6 @@ class _GeneralSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'PLAYLIST & TAUTAN',
             children: [
@@ -2502,7 +2545,9 @@ class _GeneralSettingsPage extends ConsumerWidget {
                       PickerOption(value: 'bawah', label: 'Di bawah playlist'),
                     ],
                   );
-                  if (res != null) n.update(s.copyWith(playlistAddPosition: res));
+                  if (res != null) {
+                    n.update(s.copyWith(playlistAddPosition: res));
+                  }
                 },
               ),
               SwitchListTile(
@@ -2569,7 +2614,6 @@ class _DataSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'UNDUHAN & CACHE',
             children: [
@@ -2638,7 +2682,6 @@ class _DataSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-
           AuvalysGroupCard(
             header: 'CADANGAN & RIWAYAT',
             children: [
@@ -2656,7 +2699,8 @@ class _DataSettingsPage extends ConsumerWidget {
               ),
               SwitchListTile(
                 title: const Text('Simpan riwayat putar'),
-                subtitle: const Text('Jika mati, lagu tidak dicatat ke riwayat'),
+                subtitle:
+                    const Text('Jika mati, lagu tidak dicatat ke riwayat'),
                 value: s.savePlayHistory,
                 onChanged: (v) => n.update(s.copyWith(savePlayHistory: v)),
               ),

@@ -6,13 +6,14 @@ class SonaraMotion {
   SonaraMotion._();
 
   static const Curve smoothOut = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve spring = Cubic(0.34, 1.36, 0.64, 1.0);
   static const Curve smoothIn = Curves.easeIn;
 
-  static const Duration open = Duration(milliseconds: 240);
+  static const Duration open = Duration(milliseconds: 250);
   static const Duration close = Duration(milliseconds: 150);
   static const Duration hover = Duration(milliseconds: 180);
-  static const Duration tapIn = Duration(milliseconds: 110);
-  static const Duration tapOut = Duration(milliseconds: 180);
+  static const Duration tapIn = Duration(milliseconds: 90);
+  static const Duration tapOut = Duration(milliseconds: 190);
 }
 
 /// GPU-composited hover lift + tactile press dip for cards, tiles, and pills.
@@ -136,6 +137,7 @@ class _SonaraMiniEqBarsState extends State<SonaraMiniEqBars>
 
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) == true;
     final barW = (widget.size * 0.20).clamp(2.0, 4.0);
     return SizedBox(
       width: widget.size,
@@ -144,13 +146,13 @@ class _SonaraMiniEqBarsState extends State<SonaraMiniEqBars>
         animation: _ctrl,
         builder: (_, __) {
           final t = _ctrl.value * math.pi * 2;
-          final heights = widget.isPlaying
+          final heights = (widget.isPlaying && !reduce)
               ? [
                   0.35 + 0.55 * ((math.sin(t) + 1) / 2),
                   0.40 + 0.60 * ((math.sin(t + 2.1) + 1) / 2),
                   0.30 + 0.60 * ((math.sin(t + 4.2) + 1) / 2),
                 ]
-              : const [0.35, 0.55, 0.40];
+              : const [0.35, 0.65, 0.42];
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             crossAxisAlignment: CrossAxisAlignment.end,

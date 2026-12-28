@@ -16,6 +16,8 @@ export type Bindings = {
   OWNER_EMAIL?: string;
   RESEND_API_KEY?: string;
   YOUTUBE_API_KEY?: string;
+  SPOTIFY_CLIENT_ID?: string;
+  SPOTIFY_CLIENT_SECRET?: string;
   SONARA_FILES?: R2Bucket;
 };
 
@@ -24,7 +26,7 @@ const app = new Hono<{ Bindings: Bindings }>();
 app.use('*', cors());
 
 app.get('/health', (c) =>
-  c.json({ status: 'ok', app: 'Sonara API', version: '1.2.1' })
+  c.json({ status: 'ok', app: 'Sonara API', version: '1.3.0' })
 );
 
 app.route('/api/study', studyRoutes);
