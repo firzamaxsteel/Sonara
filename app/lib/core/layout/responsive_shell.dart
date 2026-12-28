@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../services/update_dialog.dart';
 import '../services/update_service.dart';
 import '../../features/desktop/desktop_experience.dart';
 import '../../features/desktop/listen_together_screen.dart';
@@ -15,7 +16,9 @@ import '../../features/settings/settings_screen.dart';
 import '../../features/study/study_screen.dart';
 import '../services/audio_engine_service.dart';
 import '../services/streak_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'curved_nav_bar.dart';
+import 'dynamic_island_live.dart';
 import '../theme/settings_provider.dart';
 import '../theme/sonara_motion.dart';
 import '../theme/sonara_tokens.dart';
@@ -35,12 +38,40 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
   bool _showDesktopAmbientClock = false;
   bool _checkedStartupUpdate = false;
 
+  static const String _lastTabPrefKey = 'sonara_last_tab_v1';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _restoreStartupTab();
       _runStartupUpdateCheck();
     });
+  }
+
+  Future<void> _restoreStartupTab() async {
+    if (!mounted) return;
+    final settings = ref.read(sonaraSettingsProvider);
+    int target = settings.startupTabIndex.clamp(0, 4);
+    if (settings.resumeLastTab) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        target = prefs.getInt(_lastTabPrefKey) ?? target;
+      } catch (_) {}
+    }
+    if (mounted && target != _selectedIndex) {
+      setState(() => _selectedIndex = target);
+    }
+  }
+
+  void _selectTab(int idx) {
+    setState(() => _selectedIndex = idx);
+    final settings = ref.read(sonaraSettingsProvider);
+    if (settings.resumeLastTab) {
+      SharedPreferences.getInstance()
+          .then((prefs) => prefs.setInt(_lastTabPrefKey, idx))
+          .catchError((_) => false);
+    }
   }
 
   Future<void> _runStartupUpdateCheck() async {
@@ -50,49 +81,11 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
       return;
     }
     final api = ref.read(sonaraSettingsProvider).apiBaseUrl;
+    await UpdateService.cleanupOldUpdateFiles();
+    if (!mounted) return;
     final info = await UpdateService.checkForUpdates(api);
     if (!mounted || info == null || !info.hasUpdate) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: !info.isMandatory,
-      builder: (ctx) => PopScope(
-        canPop: !info.isMandatory,
-        child: AlertDialog(
-          title: Text('Pembaruan Sonara v${info.version}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Versi terpasang: v${UpdateService.currentVersion}',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 10),
-                Text(info.changelog),
-              ],
-            ),
-          ),
-          actions: [
-            if (!info.isMandatory)
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Nanti'),
-              ),
-            FilledButton.icon(
-              onPressed: () {
-                if (info.downloadUrl.isNotEmpty) {
-                  UpdateService.openDownloadUrl(info.downloadUrl);
-                }
-                if (!info.isMandatory) Navigator.pop(ctx);
-              },
-              icon: const Icon(Icons.system_update_rounded, size: 18),
-              label: const Text('Update Sekarang'),
-            ),
-          ],
-        ),
-      ),
-    );
+    await showSonaraUpdateDialog(context, info);
   }
 
   static const int _mobilePetaIndex = 2;
@@ -167,11 +160,18 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
       _visitedPeta = true;
     }
 
-    // Dynamic Island visibility rule:
-    // Show Dynamic Island on Peta (hiding bottom song card);
-    // Hide Dynamic Island on normal in-app tabs (showing bottom player bar).
-    final showDynamicIsland =
-        isPeta && settings.dynamicIslandEnabled && audio.currentTrack != null;
+    // Dynamic Island live visibility rule:
+    // - On Peta: visible whenever enabled & a track exists (keeps map clean)
+    // - On other tabs: floats at top when enabled & music is actively playing
+    // - Respects diShowInLandscape on landscape mobile/tablet viewports
+    final viewportSize = MediaQuery.of(context).size;
+    final isLandscapeMobile =
+        !isDesktop && viewportSize.width > viewportSize.height;
+    final diAllowedOrientation = !isLandscapeMobile || settings.diShowInLandscape;
+    final showDynamicIsland = settings.dynamicIslandEnabled &&
+        audio.currentTrack != null &&
+        diAllowedOrientation &&
+        (isPeta || audio.isPlaying);
     final showBottomPlayer = !isPeta && audio.currentTrack != null;
 
     if (isDesktop) {
@@ -257,26 +257,20 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
                   child: Center(
                     child: SafeArea(
                       bottom: false,
-                      child: _DynamicIslandCapsule(
-                        track: audio.currentTrack!,
-                        isPlaying: audio.isPlaying,
-                        settings: settings,
-                        onTap: () =>
+                      child: SonaraDynamicIslandLive(
+                        onOpenPlayer: () =>
                             setState(() => _showDesktopNowPlaying = true),
-                        onToggle: () => ref
-                            .read(audioEngineProvider.notifier)
-                            .togglePlayPause(),
                       ),
                     ),
                   ),
                 ),
 
-              // Desktop Centered Floating Bottom Player Bar (docked above curved nav bar)
+              // Desktop Centered Floating Bottom Player Bar (clean Apple Music dock)
               if (showBottomPlayer)
                 Positioned(
                   left: 96,
                   right: 28,
-                  bottom: 104,
+                  bottom: 16,
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 820),
@@ -328,7 +322,7 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
                     glassBlur: settings.glassBlur,
                     selectedIndex: safeIndex,
                     playlists: audio.playlists,
-                    onSelect: (i) => setState(() => _selectedIndex = i),
+                    onSelect: _selectTab,
                     onSelectPlaylist: (pl) {
                       final match = audio.library
                           .where((t) => pl.trackIds.contains(t.id))
@@ -349,27 +343,7 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
                 ),
               ),
 
-              // Desktop Curved-Notch Floating Navigation Bar
-              Positioned(
-                left: 88,
-                right: 16,
-                bottom: 12,
-                child: Center(
-                  child: SonaraCurvedNavBar(
-                    maxWidth: 660,
-                    selectedIndex: safeIndex,
-                    glassBlur: settings.glassBlur,
-                    labelMode: settings.navTabLabelMode,
-                    ambientTint: audio.currentTrack != null
-                        ? Color(audio.currentTrack!.accentHex)
-                        : null,
-                    onSelect: (i) => setState(() => _selectedIndex = i),
-                    items: _desktopTabs
-                        .map((t) => CurvedNavItem(icon: t.icon, label: t.label))
-                        .toList(),
-                  ),
-                ),
-              ),
+
 
               // Fullscreen Immersive Now Playing Overlay (triggered by clicking song card)
               AnimatedSwitcher(
@@ -432,13 +406,16 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
               begin: settings.smoothAnimations ? 0.0 : 1.0,
               end: 1.0,
             ),
-            duration: const Duration(milliseconds: 220),
-            curve: SonaraMotion.smoothOut,
+            duration: const Duration(milliseconds: 280),
+            curve: SonaraMotion.sheetIn,
             builder: (context, t, child) => Opacity(
               opacity: t.clamp(0.0, 1.0),
               child: Transform.translate(
-                offset: Offset(0, (1 - t) * 8),
-                child: child,
+                offset: Offset(0, (1 - t) * 10),
+                child: Transform.scale(
+                  scale: 0.985 + (t * 0.015),
+                  child: child,
+                ),
               ),
             ),
             child: IndexedStack(
@@ -484,13 +461,8 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
             child: Center(
               child: SafeArea(
                 bottom: false,
-                child: _DynamicIslandCapsule(
-                  track: audio.currentTrack!,
-                  isPlaying: audio.isPlaying,
-                  settings: settings,
-                  onTap: () => showNowPlayingSheet(context),
-                  onToggle: () =>
-                      ref.read(audioEngineProvider.notifier).togglePlayPause(),
+                child: SonaraDynamicIslandLive(
+                  onOpenPlayer: () => showNowPlayingSheet(context),
                 ),
               ),
             ),
@@ -532,7 +504,7 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
           children: [
             NavigationRail(
               selectedIndex: safeIndex,
-              onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+              onDestinationSelected: _selectTab,
               labelType: NavigationRailLabelType.all,
               destinations: _mobileTabs
                   .map(
@@ -568,7 +540,7 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
                 ambientTint: audio.currentTrack != null
                     ? Color(audio.currentTrack!.accentHex)
                     : null,
-                onSelect: (i) => setState(() => _selectedIndex = i),
+                onSelect: _selectTab,
                 items: _mobileTabs
                     .map((t) => CurvedNavItem(icon: t.icon, label: t.label))
                     .toList(),
@@ -635,62 +607,179 @@ class _DesktopHoverRail extends StatelessWidget {
         ],
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top Navigation Items
-          ...List.generate(_ResponsiveShellState._desktopTabs.length, (i) {
-            final t = _ResponsiveShellState._desktopTabs[i];
-            final active = i == selectedIndex;
-            return InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => onSelect(i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                curve: kSonaraSmoothOut,
-                margin: const EdgeInsets.only(bottom: 4),
-                padding: EdgeInsets.symmetric(
-                  horizontal: expanded ? 12 : 0,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: active
-                      ? (isDark ? Colors.white : scheme.secondary)
-                      : null,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  mainAxisAlignment: expanded
-                      ? MainAxisAlignment.start
-                      : MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      t.icon,
-                      size: 19,
-                      color: active
-                          ? (isDark ? Colors.black : Colors.white)
-                          : scheme.onSurface,
-                    ),
-                    if (expanded) ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          t.label,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight:
-                                active ? FontWeight.w800 : FontWeight.w600,
-                            color: active
-                                ? (isDark ? Colors.black : Colors.white)
-                                : scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+              child: Text(
+                'Menu',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                  color: alphaColor(scheme.onSurface, 0.48),
                 ),
               ),
-            );
-          }),
+            ),
+          // Smooth Sliding Rounded Pill Navigation Items (macOS / Desktop)
+          Builder(
+            builder: (context) {
+              const double itemHeight = 40.0;
+              const double itemGap = 4.0;
+              const double step = itemHeight + itemGap;
+              final count = _ResponsiveShellState._desktopTabs.length;
+              final safeIdx = selectedIndex.clamp(0, count - 1);
+              final totalH = count * step - itemGap;
+              final accent = scheme.primary;
+
+              return SizedBox(
+                height: totalH,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    // Sliding rounded glass pill
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 340),
+                      curve: SonaraMotion.spring,
+                      top: safeIdx * step,
+                      left: 0,
+                      right: 0,
+                      height: itemHeight,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: isDark
+                                ? [
+                                    Color.alphaBlend(
+                                      alphaColor(accent, 0.34),
+                                      alphaColor(Colors.white, 0.16),
+                                    ),
+                                    Color.alphaBlend(
+                                      alphaColor(accent, 0.18),
+                                      alphaColor(Colors.white, 0.06),
+                                    ),
+                                  ]
+                                : [
+                                    Color.alphaBlend(
+                                      alphaColor(accent, 0.18),
+                                      alphaColor(Colors.white, 0.72),
+                                    ),
+                                    Color.alphaBlend(
+                                      alphaColor(accent, 0.10),
+                                      alphaColor(Colors.white, 0.44),
+                                    ),
+                                  ],
+                          ),
+                          border: Border.all(
+                            color: alphaColor(
+                              isDark ? Colors.white : accent,
+                              isDark ? 0.24 : 0.28,
+                            ),
+                            width: 0.9,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: alphaColor(accent, isDark ? 0.28 : 0.14),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Luminous vertical edge indicator bar on the left edge
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 340),
+                      curve: SonaraMotion.spring,
+                      top: safeIdx * step + 9,
+                      left: -8,
+                      width: 3.5,
+                      height: itemHeight - 18,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: alphaColor(accent, 0.75),
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Clickable menu rows
+                    Column(
+                      children: List.generate(count, (i) {
+                        final t = _ResponsiveShellState._desktopTabs[i];
+                        final active = i == safeIdx;
+                        final fg = active
+                            ? (isDark ? Colors.white : accent)
+                            : alphaColor(scheme.onSurface, 0.78);
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            bottom: i == count - 1 ? 0 : itemGap,
+                          ),
+                          child: SizedBox(
+                            height: itemHeight,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () {
+                                if (!active) {
+                                  HapticFeedback.selectionClick();
+                                }
+                                onSelect(i);
+                              },
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: expanded ? 12 : 0,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: expanded
+                                      ? MainAxisAlignment.start
+                                      : MainAxisAlignment.center,
+                                  children: [
+                                    AnimatedScale(
+                                      scale: active ? 1.08 : 0.96,
+                                      duration:
+                                          const Duration(milliseconds: 240),
+                                      curve: SonaraMotion.spring,
+                                      child: Icon(t.icon, size: 19, color: fg),
+                                    ),
+                                    if (expanded) ...[
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          t.label,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: active
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: fg,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 4),
 
           // Pengaturan row
           InkWell(
@@ -984,105 +1073,6 @@ class _DesktopBottomPlayerBar extends StatelessWidget {
         ],
       ),
     ),
-      ),
-    );
-  }
-}
-
-class _DynamicIslandCapsule extends StatelessWidget {
-  final SonaraTrack track;
-  final bool isPlaying;
-  final SonaraSettings settings;
-  final VoidCallback onTap;
-  final VoidCallback onToggle;
-
-  const _DynamicIslandCapsule({
-    required this.track,
-    required this.isPlaying,
-    required this.settings,
-    required this.onTap,
-    required this.onToggle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isLight = settings.dynamicIslandPreset == 'Siang' ||
-        settings.dynamicIslandPreset == 'Embun';
-    final bg = isLight ? const Color(0xEEFFFFFF) : const Color(0xEE141418);
-    final fg = isLight ? const Color(0xFF141418) : Colors.white;
-    final radius = settings.diRadiusDp >= 22 ? 999.0 : settings.diRadiusDp;
-
-    return SonaraPressable(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: kSonaraSmoothOut,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(radius),
-          border: settings.diRimLight
-              ? Border.all(
-                  color: alphaColor(Color(track.accentHex), 0.75),
-                  width: 1.5,
-                )
-              : null,
-          boxShadow: [
-            BoxShadow(
-              color: alphaColor(Colors.black, 0.24),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (settings.diShowCover) ...[
-              SizedBox(
-                width: 22,
-                height: 22,
-                child: SonaraArtworkBox(
-                  artworkUrl: track.artworkUrl,
-                  accentHex: track.accentHex,
-                  borderRadius: 999,
-                  iconSize: 12,
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            if (settings.diShowEq) ...[
-              SonaraMiniEqBars(
-                isPlaying: isPlaying,
-                color: fg,
-                size: 14,
-              ),
-              const SizedBox(width: 6),
-            ],
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(
-                track.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: onToggle,
-              child: Icon(
-                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                size: 18,
-                color: fg,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

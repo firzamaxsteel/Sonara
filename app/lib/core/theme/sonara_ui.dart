@@ -528,7 +528,11 @@ class _SonaraPageState extends ConsumerState<SonaraPage> {
   Widget build(BuildContext context) {
     final c = SonaraColors.of(context);
     final topInset = MediaQuery.paddingOf(context).top;
-    final glow = widget.glow;
+    final coverGlow = ref.watch(sonaraSettingsProvider).coverGlow;
+    final glow = coverGlow == SonaraCoverGlow.off ? null : widget.glow;
+    final glowAlpha = coverGlow == SonaraCoverGlow.full
+        ? (c.isDark ? 0.44 : 0.30)
+        : (c.isDark ? 0.26 : 0.16);
 
     Widget list = CustomScrollView(
       controller: _scroll,
@@ -597,17 +601,10 @@ class _SonaraPageState extends ConsumerState<SonaraPage> {
                       final fade = (1 - off / 360).clamp(0.0, 1.0);
                       return Opacity(
                         opacity: fade,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                alphaColor(color ?? c.accent, c.isDark ? 0.30 : 0.20),
-                                alphaColor(color ?? c.accent, 0.0),
-                              ],
-                            ),
-                          ),
+                        child: SonaraLivingGlow(
+                          color: color ?? c.accent,
+                          maxAlpha: glowAlpha,
+                          enabled: !sonaraReduceMotion(context, ref),
                         ),
                       );
                     },

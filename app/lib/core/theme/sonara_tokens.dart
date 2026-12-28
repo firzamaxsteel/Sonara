@@ -2,7 +2,18 @@ import 'package:flutter/material.dart';
 
 enum SonaraBrightnessMode { auto, light, dark, amoled }
 
-enum SonaraColorPreset { warmPaper, calmTide, freshMint, neutral }
+enum SonaraColorPreset {
+  warmPaper,
+  calmTide,
+  freshMint,
+  neutral,
+  appleCrimson,
+  violetPulse,
+  rosePetal,
+  emeraldNight,
+  cobaltSky,
+  amberGold,
+}
 
 enum SonaraCoverGlow { off, subtle, full }
 
@@ -173,7 +184,230 @@ class SonaraPalette {
           border: Color(0xFFE5E7EB),
           brightness: Brightness.light,
         );
+
+      case SonaraColorPreset.appleCrimson:
+        if (isAmoled) {
+          return const SonaraPalette(
+            canvas: Color(0xFF000000),
+            surface: Color(0xFF171216),
+            textPrimary: Color(0xFFFFFFFF),
+            textSecondary: Color(0xFFA89EA6),
+            accent: Color(0xFFFA2D48),
+            border: Color(0xFF2C2228),
+            brightness: Brightness.dark,
+          );
+        }
+        if (isDark) {
+          return const SonaraPalette(
+            canvas: Color(0xFF110F13),
+            surface: Color(0xFF1C1820),
+            textPrimary: Color(0xFFF9F7FA),
+            textSecondary: Color(0xFFA9A0B0),
+            accent: Color(0xFFFA2D48),
+            border: Color(0xFF2E2633),
+            brightness: Brightness.dark,
+          );
+        }
+        return const SonaraPalette(
+          canvas: Color(0xFFFCFAFB),
+          surface: Color(0xFFFFFFFF),
+          textPrimary: Color(0xFF141118),
+          textSecondary: Color(0xFF635C6B),
+          accent: Color(0xFFFA243C),
+          border: Color(0xFFECE4E8),
+          brightness: Brightness.light,
+        );
+
+      case SonaraColorPreset.violetPulse:
+        if (isAmoled) {
+          return const SonaraPalette(
+            canvas: Color(0xFF000000),
+            surface: Color(0xFF17132B),
+            textPrimary: Color(0xFFF6F3FF),
+            textSecondary: Color(0xFFA9A0CE),
+            accent: Color(0xFF8B6BFF),
+            border: Color(0xFF2D2552),
+            brightness: Brightness.dark,
+          );
+        }
+        if (isDark) {
+          return const SonaraPalette(
+            canvas: Color(0xFF1A1438),
+            surface: Color(0xFF261E4F),
+            textPrimary: Color(0xFFF7F5FF),
+            textSecondary: Color(0xFFB5ACDA),
+            accent: Color(0xFF9172FF),
+            border: Color(0xFF3A2F6E),
+            brightness: Brightness.dark,
+          );
+        }
+        return const SonaraPalette(
+          canvas: Color(0xFFF3F0FF),
+          surface: Color(0xFFFFFFFF),
+          textPrimary: Color(0xFF1E1642),
+          textSecondary: Color(0xFF5D5382),
+          accent: Color(0xFF6D4AFF),
+          border: Color(0xFFDFD7FA),
+          brightness: Brightness.light,
+        );
+
+      case SonaraColorPreset.rosePetal:
+        if (isAmoled) {
+          return const SonaraPalette(
+            canvas: Color(0xFF000000),
+            surface: Color(0xFF1C1218),
+            textPrimary: Color(0xFFFFF4F7),
+            textSecondary: Color(0xFFB99BA6),
+            accent: Color(0xFFFF5C8A),
+            border: Color(0xFF33202B),
+            brightness: Brightness.dark,
+          );
+        }
+        if (isDark) {
+          return const SonaraPalette(
+            canvas: Color(0xFF181118),
+            surface: Color(0xFF241A24),
+            textPrimary: Color(0xFFFFF4F7),
+            textSecondary: Color(0xFFBD9EAD),
+            accent: Color(0xFFFF5C8A),
+            border: Color(0xFF392838),
+            brightness: Brightness.dark,
+          );
+        }
+        return const SonaraPalette(
+          canvas: Color(0xFFFFF5F8),
+          surface: Color(0xFFFFFFFF),
+          textPrimary: Color(0xFF3A1624),
+          textSecondary: Color(0xFF7A5161),
+          accent: Color(0xFFE11D64),
+          border: Color(0xFFF5D8E2),
+          brightness: Brightness.light,
+        );
+
+      case SonaraColorPreset.emeraldNight:
+        if (isAmoled) {
+          return const SonaraPalette(
+            canvas: Color(0xFF000000),
+            surface: Color(0xFF0F1B17),
+            textPrimary: Color(0xFFECFFF7),
+            textSecondary: Color(0xFF90B8A8),
+            accent: Color(0xFF22E58B),
+            border: Color(0xFF1D352B),
+            brightness: Brightness.dark,
+          );
+        }
+        if (isDark) {
+          return const SonaraPalette(
+            canvas: Color(0xFF0C1814),
+            surface: Color(0xFF13251F),
+            textPrimary: Color(0xFFECFFF7),
+            textSecondary: Color(0xFF94BBA9),
+            accent: Color(0xFF22E58B),
+            border: Color(0xFF203C32),
+            brightness: Brightness.dark,
+          );
+        }
+        return const SonaraPalette(
+          canvas: Color(0xFFF0FBF6),
+          surface: Color(0xFFFFFFFF),
+          textPrimary: Color(0xFF0E3828),
+          textSecondary: Color(0xFF477261),
+          accent: Color(0xFF059669),
+          border: Color(0xFFCAEBD9),
+          brightness: Brightness.light,
+        );
+
+      case SonaraColorPreset.cobaltSky:
+        if (isAmoled) {
+          return const SonaraPalette(
+            canvas: Color(0xFF000000),
+            surface: Color(0xFF101726),
+            textPrimary: Color(0xFFF0F6FF),
+            textSecondary: Color(0xFF97ABC9),
+            accent: Color(0xFF4F93FF),
+            border: Color(0xFF202E4A),
+            brightness: Brightness.dark,
+          );
+        }
+        if (isDark) {
+          return const SonaraPalette(
+            canvas: Color(0xFF0E1526),
+            surface: Color(0xFF162138),
+            textPrimary: Color(0xFFF0F6FF),
+            textSecondary: Color(0xFF9AAECC),
+            accent: Color(0xFF4F93FF),
+            border: Color(0xFF253559),
+            brightness: Brightness.dark,
+          );
+        }
+        return const SonaraPalette(
+          canvas: Color(0xFFF0F6FF),
+          surface: Color(0xFFFFFFFF),
+          textPrimary: Color(0xFF13284D),
+          textSecondary: Color(0xFF4E658C),
+          accent: Color(0xFF2563EB),
+          border: Color(0xFFD2E2FC),
+          brightness: Brightness.light,
+        );
+
+      case SonaraColorPreset.amberGold:
+        if (isAmoled) {
+          return const SonaraPalette(
+            canvas: Color(0xFF000000),
+            surface: Color(0xFF1B160E),
+            textPrimary: Color(0xFFFFF8EC),
+            textSecondary: Color(0xFFBFA98A),
+            accent: Color(0xFFFFB52E),
+            border: Color(0xFF332919),
+            brightness: Brightness.dark,
+          );
+        }
+        if (isDark) {
+          return const SonaraPalette(
+            canvas: Color(0xFF18130D),
+            surface: Color(0xFF241C13),
+            textPrimary: Color(0xFFFFF8EC),
+            textSecondary: Color(0xFFC2AC8E),
+            accent: Color(0xFFFFB52E),
+            border: Color(0xFF3B2E1E),
+            brightness: Brightness.dark,
+          );
+        }
+        return const SonaraPalette(
+          canvas: Color(0xFFFFF9EE),
+          surface: Color(0xFFFFFFFF),
+          textPrimary: Color(0xFF3B280D),
+          textSecondary: Color(0xFF7D6440),
+          accent: Color(0xFFD97706),
+          border: Color(0xFFF3E2C4),
+          brightness: Brightness.light,
+        );
     }
+  }
+}
+
+Color presetSwatchColor(SonaraColorPreset preset) {
+  switch (preset) {
+    case SonaraColorPreset.warmPaper:
+      return const Color(0xFFFF7A1A);
+    case SonaraColorPreset.calmTide:
+      return const Color(0xFF169E74);
+    case SonaraColorPreset.freshMint:
+      return const Color(0xFFFFA62B);
+    case SonaraColorPreset.neutral:
+      return const Color(0xFF64748B);
+    case SonaraColorPreset.appleCrimson:
+      return const Color(0xFFFA243C);
+    case SonaraColorPreset.violetPulse:
+      return const Color(0xFF7C5CFF);
+    case SonaraColorPreset.rosePetal:
+      return const Color(0xFFE11D64);
+    case SonaraColorPreset.emeraldNight:
+      return const Color(0xFF10B981);
+    case SonaraColorPreset.cobaltSky:
+      return const Color(0xFF3B82F6);
+    case SonaraColorPreset.amberGold:
+      return const Color(0xFFF59E0B);
   }
 }
 
@@ -187,6 +421,18 @@ String presetLabel(SonaraColorPreset preset) {
       return 'Fresh Mint';
     case SonaraColorPreset.neutral:
       return 'Netral';
+    case SonaraColorPreset.appleCrimson:
+      return 'Crimson';
+    case SonaraColorPreset.violetPulse:
+      return 'Violet';
+    case SonaraColorPreset.rosePetal:
+      return 'Rose';
+    case SonaraColorPreset.emeraldNight:
+      return 'Zamrud';
+    case SonaraColorPreset.cobaltSky:
+      return 'Kobalt';
+    case SonaraColorPreset.amberGold:
+      return 'Senja Emas';
   }
 }
 

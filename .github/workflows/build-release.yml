@@ -43,41 +43,9 @@ jobs:
             adaptive_icon_foreground: "assets/images/sonara_logo.png"
           ICONEOL
           dart run flutter_launcher_icons -f icons_android.yaml
-      - name: Patch Android minSdk 26, compileSdk 36, and Permissions
+      - name: Patch Android minSdk 26, compileSdk 36, Permissions & In-App Updater
         working-directory: app
-        run: |
-          python3 - << 'PYEOF'
-          import os, re
-          for path in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
-              if os.path.exists(path):
-                  txt = open(path, encoding="utf-8").read()
-                  txt = re.sub(r"compileSdk\s*=\s*[^\r\n]+", "compileSdk = 36", txt)
-                  txt = re.sub(r"compileSdkVersion\s+[^\r\n]+", "compileSdkVersion 36", txt)
-                  txt = re.sub(r"minSdk\s*=\s*[^\r\n]+", "minSdk = 26", txt)
-                  txt = re.sub(r"minSdkVersion\s+[^\r\n]+", "minSdkVersion 26", txt)
-                  if "lint {" not in txt and "android {" in txt:
-                      txt = txt.replace(
-                          "android {",
-                          "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }",
-                          1,
-                      )
-                  open(path, "w", encoding="utf-8").write(txt)
-          manifest = "android/app/src/main/AndroidManifest.xml"
-          if os.path.exists(manifest):
-              m = open(manifest, encoding="utf-8").read()
-              perms = [
-                  'android.permission.INTERNET',
-                  'android.permission.ACCESS_FINE_LOCATION',
-                  'android.permission.ACCESS_COARSE_LOCATION',
-              ]
-              inject = ""
-              for p in perms:
-                  if p not in m:
-                      inject += f'    <uses-permission android:name="{p}"/>\n'
-              if inject:
-                  m = m.replace('<application', inject + '    <application', 1)
-                  open(manifest, "w", encoding="utf-8").write(m)
-          PYEOF
+        run: python3 patch_android_updater.py
       - name: Analyze & Test
         working-directory: app
         run: |

@@ -169,9 +169,11 @@ class _Sonara3dPlayerBackdropState extends State<Sonara3dPlayerBackdrop>
                       ..setEntry(3, 2, 0.0012)
                       ..rotateX(tiltX)
                       ..rotateY(tiltY)
-                      ..scale(
+                      ..scaleByDouble(
                         1.18 + (use3d ? 0.04 * math.sin(phase) : 0.0),
                         1.18 + (use3d ? 0.04 * math.sin(phase) : 0.0),
+                        1.0,
+                        1.0,
                       ),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 650),
@@ -481,8 +483,8 @@ class _Sonara3dCoverStageState extends State<Sonara3dCoverStage>
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) == true;
     final style = widget.settings.playerCoverStyle;
     final isFull = style == 'penuh';
-    final radius = _isVinyl ? 999.0 : (isFull ? 28.0 : 20.0);
-    final playScale = widget.isPlaying ? 1.0 : (isFull ? 0.94 : 0.90);
+    final radius = _isVinyl ? 999.0 : (isFull ? 16.0 : 12.0);
+    final playScale = widget.isPlaying ? 1.0 : (isFull ? 0.84 : 0.82);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -512,7 +514,7 @@ class _Sonara3dCoverStageState extends State<Sonara3dCoverStage>
                 builder: (context, tilt, child) {
                   final matrix = Matrix4.identity()
                     ..setEntry(3, 2, 0.0016)
-                    ..translate(_swipeDx * 0.32)
+                    ..translateByDouble(_swipeDx * 0.32, 0.0, 0.0, 1.0)
                     ..rotateX(reduce ? 0.0 : tilt.dy)
                     ..rotateY(reduce ? 0.0 : tilt.dx + (_swipeDx * 0.0018));
                   return Transform(
@@ -935,10 +937,11 @@ class _SonaraPlayerScrubberState extends State<SonaraPlayerScrubber>
         ),
         const SizedBox(height: 6),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
               _fmt(shownPos),
+              maxLines: 1,
+              softWrap: false,
               style: TextStyle(
                 color: alphaColor(Colors.white, _scrubbing ? 0.95 : 0.68),
                 fontSize: 11.5,
@@ -946,64 +949,78 @@ class _SonaraPlayerScrubberState extends State<SonaraPlayerScrubber>
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            if (widget.qualityBadge != null)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: alphaColor(Colors.white, 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      widget.qualityBadge!,
-                      style: TextStyle(
-                        color: alphaColor(Colors.white, 0.82),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.2,
+            const SizedBox(width: 6),
+            Expanded(
+              child: widget.qualityBadge == null
+                  ? const SizedBox.shrink()
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: alphaColor(Colors.white, 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              widget.qualityBadge!,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                color: alphaColor(Colors.white, 0.82),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                          ),
+                          if (reffFrac != null && widget.onTapReff != null) ...[
+                            const SizedBox(width: 6),
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                widget.onTapReff!();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: alphaColor(widget.accent, 0.24),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: alphaColor(widget.accent, 0.55),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Reff',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                  ),
-                  if (reffFrac != null && widget.onTapReff != null) ...[
-                    const SizedBox(width: 6),
-                    GestureDetector(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        widget.onTapReff!();
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: alphaColor(widget.accent, 0.24),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: alphaColor(widget.accent, 0.55),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: const Text(
-                          'Reff',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+            ),
+            const SizedBox(width: 6),
             Text(
               _fmtRem(shownPos, widget.duration),
+              maxLines: 1,
+              softWrap: false,
               style: TextStyle(
                 color: alphaColor(Colors.white, _scrubbing ? 0.95 : 0.68),
                 fontSize: 11.5,
@@ -1110,8 +1127,8 @@ class _ScrubberPainter extends CustomPainter {
         Paint()..color = Colors.white,
       );
     } else {
-      // Apple Music iOS 27 expanding capsule bar ('garis')
-      final barH = scrubbing ? 9.5 : 5.5;
+      // Apple Music expanding thumb-less capsule bar ('garis')
+      final barH = scrubbing ? 11.0 : 5.0;
       final trackRect = RRect.fromRectAndRadius(
         Rect.fromCenter(center: Offset(w / 2, midY), width: w, height: barH),
         Radius.circular(barH / 2),

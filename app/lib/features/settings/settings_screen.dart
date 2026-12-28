@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/services/audio_engine_service.dart';
 import '../../core/services/local_storage_service.dart';
+import '../../core/services/update_dialog.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/settings_provider.dart';
 import '../../core/theme/sonara_tokens.dart';
@@ -43,14 +45,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     if (info == null) {
       setState(() => _updateStatus =
-          'Offline / API belum diisi (v${UpdateService.currentVersion})');
+          'Offline / tidak dapat memeriksa rilis (v${UpdateService.currentVersion})');
       return;
     }
     setState(() => _updateStatus = info.hasUpdate
-        ? 'Tersedia v${info.version} • ${info.changelog}'
+        ? 'Tersedia v${info.version}'
         : 'Sudah versi terbaru (v${UpdateService.currentVersion})');
-    if (info.hasUpdate && info.downloadUrl.isNotEmpty) {
-      await UpdateService.openDownloadUrl(info.downloadUrl);
+    if (info.hasUpdate) {
+      await showSonaraUpdateDialog(context, info);
     }
   }
 
@@ -841,7 +843,31 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                       PickerOption(value: 'putar', label: 'Otomatis putar'),
                     ],
                   );
-                  if (res != null) n.update(s.copyWith(onBluetoothAction: res));
+                  if (res != null) {
+                    n.update(s.copyWith(onBluetoothAction: res));
+                  }
+                },
+              ),
+              AuvalysNavRow(
+                title: 'Musik pagi',
+                valueText: s.morningMusicTime,
+                onTap: () async {
+                  final res = await showAuvalysOptionSheet<String>(
+                    context,
+                    title: 'Musik pagi',
+                    subtitle: 'Putar playlist favorit secara terjadwal di pagi hari',
+                    currentValue: s.morningMusicTime,
+                    options: const [
+                      PickerOption(value: 'Belum ada', label: 'Belum ada'),
+                      PickerOption(value: '05:30', label: '05:30'),
+                      PickerOption(value: '06:00', label: '06:00'),
+                      PickerOption(value: '06:30', label: '06:30'),
+                      PickerOption(value: '07:00', label: '07:00'),
+                    ],
+                  );
+                  if (res != null) {
+                    n.update(s.copyWith(morningMusicTime: res));
+                  }
                 },
               ),
               AuvalysNavRow(
@@ -1397,6 +1423,13 @@ class _AppearanceSettingsPage extends ConsumerWidget {
               ),
               SwitchListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: const Text('Klip sampul dari Spotify'),
+                subtitle: const Text('Sambungkan Spotify dulu di Pengaturan'),
+                value: s.spotifyCoverClips,
+                onChanged: (v) => n.update(s.copyWith(spotifyCoverClips: v)),
+              ),
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
                 title: const Text('Layar tetap menyala'),
                 subtitle: const Text('Selama pemutar terbuka'),
                 value: s.keepScreenOnInPlayer,
@@ -1435,6 +1468,34 @@ class _AppearanceSettingsPage extends ConsumerWidget {
           AuvalysGroupCard(
             header: 'SAAT MENJELAJAH & NAVIGASI',
             children: [
+              AuvalysNavRow(
+                title: 'Tab pembuka',
+                subtitle: 'Halaman pertama saat Sonara dibuka',
+                valueText: const [
+                  'Home',
+                  'Belajar',
+                  'Peta',
+                  'Pustaka',
+                  'Profil',
+                ][s.startupTabIndex.clamp(0, 4)],
+                onTap: () async {
+                  final res = await showAuvalysOptionSheet<int>(
+                    context,
+                    title: 'Pilih tab pembuka',
+                    currentValue: s.startupTabIndex.clamp(0, 4),
+                    options: const [
+                      PickerOption(value: 0, label: 'Home'),
+                      PickerOption(value: 1, label: 'Belajar'),
+                      PickerOption(value: 2, label: 'Peta'),
+                      PickerOption(value: 3, label: 'Pustaka'),
+                      PickerOption(value: 4, label: 'Profil'),
+                    ],
+                  );
+                  if (res != null) {
+                    n.update(s.copyWith(startupTabIndex: res));
+                  }
+                },
+              ),
               AuvalysNavRow(
                 title: 'Nama tab',
                 valueText: s.navTabLabelMode == 'semua'
@@ -1496,6 +1557,34 @@ class _AppearanceSettingsPage extends ConsumerWidget {
                 onChanged: (v) => n.update(s.copyWith(iosStyleMotion: v)),
               ),
               SwitchListTile(
+                title: const Text('Sampul video jadi kotak'),
+                subtitle: const Text('Gambar video dipangkas rapi 1:1'),
+                value: s.squareVideoThumb,
+                onChanged: (v) => n.update(s.copyWith(squareVideoThumb: v)),
+              ),
+              AuvalysNavRow(
+                title: 'Gaya ikon',
+                subtitle: 'Gaya ikon di aplikasi dan layar utama',
+                valueText: s.appIconStyle == 'garis'
+                    ? 'Garis'
+                    : (s.appIconStyle == 'tebal' ? 'Tebal' : 'Halus'),
+                onTap: () async {
+                  final res = await showAuvalysOptionSheet<String>(
+                    context,
+                    title: 'Gaya ikon aplikasi',
+                    currentValue: s.appIconStyle,
+                    options: const [
+                      PickerOption(value: 'halus', label: 'Halus'),
+                      PickerOption(value: 'garis', label: 'Garis'),
+                      PickerOption(value: 'tebal', label: 'Tebal'),
+                    ],
+                  );
+                  if (res != null) {
+                    n.update(s.copyWith(appIconStyle: res));
+                  }
+                },
+              ),
+              SwitchListTile(
                 title: const Text('Animasi streak'),
                 value: s.streakAnimation,
                 onChanged: (v) => n.update(s.copyWith(streakAnimation: v)),
@@ -1515,12 +1604,108 @@ class _ThemeDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(sonaraSettingsProvider);
     final n = ref.read(sonaraSettingsProvider.notifier);
+    final p = SonaraPalette.resolve(
+      preset: s.colorPreset,
+      mode: s.brightnessMode,
+      systemBrightness: MediaQuery.platformBrightnessOf(context),
+    );
+    const weightNames = ['Tipis', 'Biasa', 'Sedang', 'Tebal'];
+    const weightValues = [
+      FontWeight.w400,
+      FontWeight.w500,
+      FontWeight.w600,
+      FontWeight.w700,
+    ];
+    final currentWeightIdx = s.boldText ? 3 : s.fontWeightIndex.clamp(0, 3);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Tema')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
         children: [
+          // Live Auvalys Theme Preview Card
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: p.border),
+              gradient: s.coverGlow == SonaraCoverGlow.off
+                  ? null
+                  : LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        alphaColor(
+                          p.accent,
+                          s.coverGlow == SonaraCoverGlow.full ? 0.24 : 0.11,
+                        ),
+                        p.surface,
+                      ],
+                    ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: p.accent,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.graphic_eq_rounded,
+                    color: Colors.white,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Sonara',
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${brightnessLabel(s.brightnessMode)} • ${presetLabel(s.colorPreset)} • ${s.glassStyleMode == 'kaca' ? 'Kaca' : 'Padat'}',
+                        style: TextStyle(
+                          color: p.textSecondary,
+                          fontSize: 12.5,
+                          fontWeight: weightValues[currentWeightIdx],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: alphaColor(p.accent, 0.18),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${(s.fontScale * 100).round()}%',
+                    style: TextStyle(
+                      color: p.accent,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           AuvalysGroupCard(
             header: 'TERANG DAN GELAP',
             padding: const EdgeInsets.all(14),
@@ -1562,15 +1747,28 @@ class _ThemeDetailPage extends ConsumerWidget {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: SonaraColorPreset.values
-                    .map(
-                      (p) => ChoiceChip(
-                        label: Text(presetLabel(p)),
-                        selected: s.colorPreset == p,
-                        onSelected: (_) => n.update(s.copyWith(colorPreset: p)),
+                children: SonaraColorPreset.values.map((preset) {
+                  final swatch = presetSwatchColor(preset);
+                  final selected = s.colorPreset == preset;
+                  return ChoiceChip(
+                    avatar: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: swatch,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white,
+                          width: selected ? 2.0 : 1.0,
+                        ),
                       ),
-                    )
-                    .toList(),
+                    ),
+                    label: Text(presetLabel(preset)),
+                    selected: selected,
+                    onSelected: (_) =>
+                        n.update(s.copyWith(colorPreset: preset)),
+                  );
+                }).toList(),
               ),
               const SizedBox(height: 12),
               SwitchListTile(
@@ -1579,17 +1777,25 @@ class _ThemeDetailPage extends ConsumerWidget {
                 value: s.dynamicCoverInMusic,
                 onChanged: (v) => n.update(s.copyWith(dynamicCoverInMusic: v)),
               ),
-              Text('Cahaya sampul',
-                  style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Cahaya sampul',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               const SizedBox(height: 6),
               SegmentedButton<SonaraCoverGlow>(
                 segments: const [
                   ButtonSegment(
-                      value: SonaraCoverGlow.off, label: Text('Mati')),
+                    value: SonaraCoverGlow.off,
+                    label: Text('Mati'),
+                  ),
                   ButtonSegment(
-                      value: SonaraCoverGlow.subtle, label: Text('Tipis')),
+                    value: SonaraCoverGlow.subtle,
+                    label: Text('Tipis'),
+                  ),
                   ButtonSegment(
-                      value: SonaraCoverGlow.full, label: Text('Penuh')),
+                    value: SonaraCoverGlow.full,
+                    label: Text('Penuh'),
+                  ),
                 ],
                 selected: {s.coverGlow},
                 onSelectionChanged: (v) =>
@@ -1612,39 +1818,113 @@ class _ThemeDetailPage extends ConsumerWidget {
                     options: const [
                       PickerOption(value: 'Bawaan', label: 'Bawaan Sistem'),
                       PickerOption(
-                          value: 'Plus Jakarta Sans',
-                          label: 'Plus Jakarta Sans'),
+                        value: 'Plus Jakarta Sans',
+                        label: 'Plus Jakarta Sans',
+                      ),
                       PickerOption(value: 'Inter', label: 'Inter'),
                       PickerOption(value: 'Manrope', label: 'Manrope'),
                       PickerOption(value: 'Outfit', label: 'Outfit'),
                     ],
                   );
-                  if (res != null) n.update(s.copyWith(fontFamilyName: res));
+                  if (res != null) {
+                    n.update(s.copyWith(fontFamilyName: res));
+                  }
                 },
               ),
+              const SizedBox(height: 10),
+              Text(
+                'Bobot huruf • ${weightNames[currentWeightIdx]}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: List.generate(4, (i) {
+                  final selected = currentWeightIdx == i;
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: i == 3 ? 0 : 8),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => n.update(s.copyWith(
+                          fontWeightIndex: i,
+                          boldText: i == 3,
+                        )),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? alphaColor(p.accent, 0.16)
+                                : p.canvas,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected ? p.accent : p.border,
+                              width: selected ? 1.4 : 0.9,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Aa',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: weightValues[i],
+                                  color: selected ? p.accent : p.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                weightNames[i],
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+              const SizedBox(height: 12),
               SwitchListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                contentPadding: EdgeInsets.zero,
                 title: const Text('Teks tebal'),
                 value: s.boldText,
-                onChanged: (v) => n.update(s.copyWith(boldText: v)),
+                onChanged: (v) => n.update(s.copyWith(
+                  boldText: v,
+                  fontWeightIndex: v ? 3 : 1,
+                )),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        'Ukuran tampilan (Skala ${(s.fontScale * 100).round()}%)',
-                        style: Theme.of(context).textTheme.bodySmall),
-                    Slider(
-                      value: s.fontScale.clamp(0.85, 1.25),
-                      min: 0.85,
-                      max: 1.25,
-                      divisions: 8,
-                      onChanged: (v) => n.update(s.copyWith(fontScale: v)),
-                    ),
-                  ],
-                ),
+              Text(
+                'Ukuran tampilan • Skala ${(s.fontScale * 100).round()}%',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: const [
+                  (0.90, 'Kecil'),
+                  (1.00, 'Normal'),
+                  (1.10, 'Besar'),
+                  (1.20, 'Lebih besar'),
+                ].map((opt) {
+                  final sel = (s.fontScale - opt.$1).abs() < 0.03;
+                  return ChoiceChip(
+                    label: Text(opt.$2),
+                    selected: sel,
+                    onSelected: (_) => n.update(s.copyWith(fontScale: opt.$1)),
+                  );
+                }).toList(),
+              ),
+              Slider(
+                value: s.fontScale.clamp(0.85, 1.25),
+                min: 0.85,
+                max: 1.25,
+                divisions: 8,
+                onChanged: (v) => n.update(s.copyWith(fontScale: v)),
               ),
               const SizedBox(height: 6),
               OutlinedButton(
@@ -1653,8 +1933,11 @@ class _ThemeDetailPage extends ConsumerWidget {
                   colorPreset: SonaraColorPreset.warmPaper,
                   coverGlow: SonaraCoverGlow.subtle,
                   fontScale: 1.0,
+                  fontWeightIndex: 1,
                   boldText: false,
                   fontFamilyName: 'Bawaan',
+                  glassStyleMode: 'kaca',
+                  glassBlur: true,
                 )),
                 child: const Text('Kembalikan tema bawaan'),
               ),
@@ -2312,7 +2595,8 @@ class _PerformanceSettingsPage extends ConsumerWidget {
             ],
           ),
           AuvalysGroupCard(
-            header: 'RINCIAN 9 EFEK',
+            header:
+                'RINCIAN (${[s.glassBlur, s.glassLens, s.lyricsLineBlur, s.animatedCover, s.smoothAnimations, s.highRefreshRate, s.highImageQuality, s.preloadScreens, s.exportVideoQuality == '1080p'].where((e) => e).length} DARI 9 EFEK AKTIF)',
             children: [
               SwitchListTile(
                 title: const Text('Kaca buram'),
@@ -2708,6 +2992,26 @@ class _DataSettingsPage extends ConsumerWidget {
                 title: const Text('Simpan pencarian'),
                 value: s.saveSearchHistory,
                 onChanged: (v) => n.update(s.copyWith(saveSearchHistory: v)),
+              ),
+              AuvalysNavRow(
+                icon: Icons.playlist_add_rounded,
+                title: 'Impor playlist',
+                subtitle: 'Pulihkan atau masukkan playlist dari file JSON',
+                onTap: onRestore,
+              ),
+              AuvalysNavRow(
+                icon: Icons.delete_sweep_outlined,
+                title: 'Hapus riwayat putar...',
+                subtitle: 'Bersihkan catatan lagu yang terakhir diputar',
+                showDivider: false,
+                onTap: () {
+                  ref.read(audioEngineProvider.notifier).clearPlayHistory();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Riwayat putar lokal dibersihkan.'),
+                    ),
+                  );
+                },
               ),
             ],
           ),

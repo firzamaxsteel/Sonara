@@ -13,8 +13,8 @@ class CurvedNavItem {
   const CurvedNavItem({required this.icon, required this.label});
 }
 
-/// Floating Liquid Glass navigation dock inspired by iOS 27 Apple Music,
-/// tailored for Sonara's multi-feature tabs with a spring-sliding active pill.
+/// Floating Liquid Glass navigation dock with a fluid elastic sliding pill
+/// indicator, specular top rim, and adaptive theme tint.
 class SonaraCurvedNavBar extends StatelessWidget {
   final List<CurvedNavItem> items;
   final int selectedIndex;
@@ -40,25 +40,36 @@ class SonaraCurvedNavBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = Theme.of(context).colorScheme.primary;
     final tint = ambientTint ?? accent;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) == true;
 
     final dockBg = isDark
         ? Color.alphaBlend(
-            alphaColor(tint, 0.08),
-            alphaColor(const Color(0xFF161821), glassBlur ? 0.72 : 0.96),
+            alphaColor(tint, 0.12),
+            alphaColor(const Color(0xFF141522), glassBlur ? 0.72 : 0.96),
           )
         : Color.alphaBlend(
-            alphaColor(tint, 0.05),
-            alphaColor(Colors.white, glassBlur ? 0.78 : 0.98),
+            alphaColor(tint, 0.06),
+            alphaColor(Colors.white, glassBlur ? 0.80 : 0.98),
           );
 
-    final pillBg = isDark
+    final pillGradTop = isDark
         ? Color.alphaBlend(
+            alphaColor(accent, 0.42),
+            alphaColor(Colors.white, 0.20),
+          )
+        : Color.alphaBlend(
             alphaColor(accent, 0.22),
-            alphaColor(Colors.white, 0.12),
+            alphaColor(Colors.white, 0.72),
+          );
+
+    final pillGradBottom = isDark
+        ? Color.alphaBlend(
+            alphaColor(accent, 0.24),
+            alphaColor(Colors.white, 0.08),
           )
         : Color.alphaBlend(
             alphaColor(accent, 0.14),
-            alphaColor(Colors.black, 0.05),
+            alphaColor(Colors.white, 0.48),
           );
 
     final activeColor = isDark ? Colors.white : accent;
@@ -66,8 +77,8 @@ class SonaraCurvedNavBar extends StatelessWidget {
         ? alphaColor(Colors.white, 0.56)
         : const Color(0xFF646B7A);
 
-    final barHeight = labelMode == 'tanpa' ? 56.0 : 62.0;
-    final sigma = glassBlur ? 28.0 : 0.0;
+    final barHeight = labelMode == 'tanpa' ? 58.0 : 64.0;
+    final sigma = glassBlur ? 30.0 : 0.0;
 
     final body = Container(
       height: barHeight,
@@ -77,18 +88,18 @@ class SonaraCurvedNavBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
           color: isDark
-              ? alphaColor(Colors.white, 0.14)
-              : alphaColor(Colors.white, 0.92),
-          width: 0.9,
+              ? alphaColor(Colors.white, 0.16)
+              : alphaColor(Colors.white, 0.94),
+          width: 1.0,
         ),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            alphaColor(Colors.white, isDark ? 0.09 : 0.35),
+            alphaColor(Colors.white, isDark ? 0.12 : 0.44),
             alphaColor(Colors.white, 0.0),
           ],
-          stops: const [0.0, 0.52],
+          stops: const [0.0, 0.55],
         ),
       ),
       child: LayoutBuilder(
@@ -99,9 +110,9 @@ class SonaraCurvedNavBar extends StatelessWidget {
 
           return Stack(
             children: [
-              // Sliding Liquid Glass active capsule
+              // Fluid Elastic Sliding Liquid Glass Pill Indicator
               AnimatedPositioned(
-                duration: const Duration(milliseconds: 340),
+                duration: Duration(milliseconds: reduce ? 0 : 380),
                 curve: SonaraMotion.spring,
                 left: slotW * safeIdx,
                 top: 0,
@@ -109,15 +120,27 @@ class SonaraCurvedNavBar extends StatelessWidget {
                 width: slotW,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: pillBg,
                     borderRadius: BorderRadius.circular(999),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [pillGradTop, pillGradBottom],
+                    ),
                     border: Border.all(
                       color: alphaColor(
                         isDark ? Colors.white : accent,
-                        isDark ? 0.16 : 0.22,
+                        isDark ? 0.28 : 0.30,
                       ),
-                      width: 0.8,
+                      width: 0.9,
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: alphaColor(accent, isDark ? 0.32 : 0.18),
+                        blurRadius: 16,
+                        spreadRadius: -2,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -145,12 +168,12 @@ class SonaraCurvedNavBar extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             AnimatedScale(
-                              scale: active ? 1.08 : 0.96,
-                              duration: const Duration(milliseconds: 240),
+                              scale: active ? 1.10 : 0.94,
+                              duration: Duration(milliseconds: reduce ? 0 : 280),
                               curve: SonaraMotion.spring,
                               child: Icon(
                                 item.icon,
-                                size: showLabel ? 21 : 23,
+                                size: showLabel ? 21 : 24,
                                 color: active ? activeColor : inactiveColor,
                               ),
                             ),
@@ -161,7 +184,8 @@ class SonaraCurvedNavBar extends StatelessWidget {
                                   horizontal: 3,
                                 ),
                                 child: AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 200),
+                                  duration:
+                                      Duration(milliseconds: reduce ? 0 : 200),
                                   style: TextStyle(
                                     fontFamily: DefaultTextStyle.of(context)
                                         .style
@@ -201,9 +225,9 @@ class SonaraCurvedNavBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           boxShadow: [
             BoxShadow(
-              color: alphaColor(Colors.black, isDark ? 0.38 : 0.10),
-              blurRadius: 26,
-              offset: const Offset(0, 10),
+              color: alphaColor(Colors.black, isDark ? 0.42 : 0.12),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
             ),
           ],
         ),

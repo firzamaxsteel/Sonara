@@ -188,11 +188,11 @@ class SonaraSettings {
     this.launcherIconStyle = 'Utama',
     this.launcherIconFollowWallpaper = true,
     this.settingsIconColorMode = 'satu_warna',
-    this.playerLayout = 'kartu_kaca',
+    this.playerLayout = 'tegak',
     this.playerCardBg = 'sampul',
     this.player3dMotion = true,
     this.playerCoverStyle = 'penuh',
-    this.playerBarStyle = 'batang',
+    this.playerBarStyle = 'garis',
     this.playerBgStyle = 'kabut_sampul',
     this.swipeCoverToChange = true,
     this.spotifyCoverClips = false,
@@ -814,11 +814,11 @@ class SonaraSettings {
           m['launcherIconFollowWallpaper'] as bool? ?? true,
       settingsIconColorMode:
           m['settingsIconColorMode'] as String? ?? 'satu_warna',
-      playerLayout: m['playerLayout'] as String? ?? 'kartu_kaca',
+      playerLayout: m['playerLayout'] as String? ?? 'tegak',
       playerCardBg: m['playerCardBg'] as String? ?? 'sampul',
       player3dMotion: m['player3dMotion'] as bool? ?? true,
       playerCoverStyle: m['playerCoverStyle'] as String? ?? 'penuh',
-      playerBarStyle: m['playerBarStyle'] as String? ?? 'batang',
+      playerBarStyle: m['playerBarStyle'] as String? ?? 'garis',
       playerBgStyle: m['playerBgStyle'] as String? ?? 'kabut_sampul',
       swipeCoverToChange: m['swipeCoverToChange'] as bool? ?? true,
       spotifyCoverClips: m['spotifyCoverClips'] as bool? ?? false,
@@ -1183,8 +1183,12 @@ ThemeData buildSonaraTheme(
     FontWeight.w700,
   ][effectiveWeightIdx];
 
+  final fontFamily =
+      settings.fontFamilyName == 'Bawaan' ? null : settings.fontFamilyName;
+
   return ThemeData(
     useMaterial3: true,
+    fontFamily: fontFamily,
     brightness: p.brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: p.canvas,

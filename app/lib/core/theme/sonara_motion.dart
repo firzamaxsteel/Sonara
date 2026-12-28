@@ -1,22 +1,25 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-/// Shared Sonara motion tokens (asymmetric open/close, smooth deceleration, tactile press).
+/// Shared Sonara motion tokens (asymmetric open/close, smooth deceleration,
+/// elastic spring release, and living ambient motion).
 class SonaraMotion {
   SonaraMotion._();
 
   static const Curve smoothOut = Cubic(0.22, 1.0, 0.36, 1.0);
   static const Curve spring = Cubic(0.34, 1.36, 0.64, 1.0);
+  static const Curve elastic = Cubic(0.28, 1.28, 0.48, 1.0);
+  static const Curve sheetIn = Cubic(0.18, 0.96, 0.28, 1.0);
   static const Curve smoothIn = Curves.easeIn;
 
-  static const Duration open = Duration(milliseconds: 250);
-  static const Duration close = Duration(milliseconds: 150);
+  static const Duration open = Duration(milliseconds: 280);
+  static const Duration close = Duration(milliseconds: 170);
   static const Duration hover = Duration(milliseconds: 180);
-  static const Duration tapIn = Duration(milliseconds: 90);
-  static const Duration tapOut = Duration(milliseconds: 190);
+  static const Duration tapIn = Duration(milliseconds: 85);
+  static const Duration tapOut = Duration(milliseconds: 240);
 }
 
-/// GPU-composited hover lift + tactile press dip for cards, tiles, and pills.
+/// GPU-composited hover lift + springy tactile press dip for cards, tiles, and pills.
 class SonaraPressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -28,7 +31,7 @@ class SonaraPressable extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
-    this.pressScale = 0.965,
+    this.pressScale = 0.96,
     this.hoverScale = 1.018,
     this.borderRadius,
   });
@@ -47,6 +50,7 @@ class _SonaraPressableState extends State<SonaraPressable> {
         ? widget.pressScale
         : (_hovered ? widget.hoverScale : 1.0);
     final duration = _pressed ? SonaraMotion.tapIn : SonaraMotion.tapOut;
+    final curve = _pressed ? SonaraMotion.smoothOut : SonaraMotion.elastic;
 
     return MouseRegion(
       cursor: widget.onTap != null
@@ -78,7 +82,7 @@ class _SonaraPressableState extends State<SonaraPressable> {
         child: AnimatedScale(
           scale: scale,
           duration: duration,
-          curve: SonaraMotion.smoothOut,
+          curve: curve,
           child: widget.child,
         ),
       ),
@@ -86,7 +90,88 @@ class _SonaraPressableState extends State<SonaraPressable> {
   }
 }
 
-/// Subtle 3-bar audio equalizer that animates strictly while [isPlaying] is true.
+/// Subtle, living ambient aura that gently breathes and drifts so pages feel
+/// alive without distracting from content. Automatically pauses when reduced
+/// motion is active.
+class SonaraLivingGlow extends StatefulWidget {
+  final Color color;
+  final double maxAlpha;
+  final bool enabled;
+
+  const SonaraLivingGlow({
+    super.key,
+    required this.color,
+    required this.maxAlpha,
+    this.enabled = true,
+  });
+
+  @override
+  State<SonaraLivingGlow> createState() => _SonaraLivingGlowState();
+}
+
+class _SonaraLivingGlowState extends State<SonaraLivingGlow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 7),
+    );
+    if (widget.enabled) {
+      _ctrl.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SonaraLivingGlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.enabled && !_ctrl.isAnimating) {
+      _ctrl.repeat(reverse: true);
+    } else if (!widget.enabled && _ctrl.isAnimating) {
+      _ctrl.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) == true;
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, __) {
+        final wave = reduce ? 0.5 : _ctrl.value;
+        final driftX = -0.25 + (wave * 0.50);
+        final breathAlpha =
+            (widget.maxAlpha * (0.86 + wave * 0.24)).clamp(0.0, 0.75);
+        final a = (breathAlpha * 255).round();
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(driftX, -0.95),
+              radius: 1.15,
+              colors: [
+                widget.color.withAlpha(a),
+                widget.color.withAlpha((a * 0.35).round()),
+                widget.color.withAlpha(0),
+              ],
+              stops: const [0.0, 0.48, 1.0],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Smooth 3-bar audio equalizer that animates organically while [isPlaying] is true.
 class SonaraMiniEqBars extends StatefulWidget {
   final bool isPlaying;
   final Color color;
@@ -112,7 +197,7 @@ class _SonaraMiniEqBarsState extends State<SonaraMiniEqBars>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 860),
     );
     if (widget.isPlaying) {
       _ctrl.repeat();
@@ -148,9 +233,9 @@ class _SonaraMiniEqBarsState extends State<SonaraMiniEqBars>
           final t = _ctrl.value * math.pi * 2;
           final heights = (widget.isPlaying && !reduce)
               ? [
-                  0.35 + 0.55 * ((math.sin(t) + 1) / 2),
-                  0.40 + 0.60 * ((math.sin(t + 2.1) + 1) / 2),
-                  0.30 + 0.60 * ((math.sin(t + 4.2) + 1) / 2),
+                  0.30 + 0.62 * ((math.sin(t) + 1) / 2),
+                  0.35 + 0.65 * ((math.sin(t + 2.1) + 1) / 2),
+                  0.28 + 0.64 * ((math.sin(t + 4.2) + 1) / 2),
                 ]
               : const [0.35, 0.65, 0.42];
           return Row(

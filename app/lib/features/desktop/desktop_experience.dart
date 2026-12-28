@@ -1031,6 +1031,56 @@ class _DesktopNowPlayingOverlayState
                         ],
                       ),
                       const Spacer(),
+                      // 3-Mode Player Switcher: Tegak | Klasik | Kartu Kaca
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: surfaceGlass,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: alphaColor(fg, 0.12)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _SegmentBtn(
+                              label: 'Tegak',
+                              active: settings.playerLayout == 'tegak',
+                              accent: scheme.primary,
+                              fg: fg,
+                              onTap: () => ref
+                                  .read(sonaraSettingsProvider.notifier)
+                                  .update(
+                                    settings.copyWith(playerLayout: 'tegak'),
+                                  ),
+                            ),
+                            _SegmentBtn(
+                              label: 'Klasik',
+                              active: settings.playerLayout == 'klasik',
+                              accent: scheme.primary,
+                              fg: fg,
+                              onTap: () => ref
+                                  .read(sonaraSettingsProvider.notifier)
+                                  .update(
+                                    settings.copyWith(playerLayout: 'klasik'),
+                                  ),
+                            ),
+                            _SegmentBtn(
+                              label: 'Kartu Kaca',
+                              active: settings.playerLayout == 'kartu_kaca',
+                              accent: scheme.primary,
+                              fg: fg,
+                              onTap: () => ref
+                                  .read(sonaraSettingsProvider.notifier)
+                                  .update(
+                                    settings.copyWith(
+                                      playerLayout: 'kartu_kaca',
+                                    ),
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
                       // Lagu | Video Segmented Pill
                       Container(
                         padding: const EdgeInsets.all(4),
@@ -1078,127 +1128,24 @@ class _DesktopNowPlayingOverlayState
                                 setState(() => _showSoundPanel = false),
                           )
                         : Padding(
-                            key: const ValueKey('lyrics_stage'),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 48, vertical: 16),
-                          child: Row(
-                            children: [
-                              // Left: Synced LRCLIB Lyrics
-                              Expanded(
-                                flex: 6,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Expanded(
-                                      child: ListView.builder(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 32),
-                                        itemCount: audio.lyrics.length,
-                                        itemBuilder: (_, i) {
-                                          final line = audio.lyrics[i];
-                                          final isActive = i == activeIdx;
-                                          return GestureDetector(
-                                            onTap: () =>
-                                                notifier.seek(line.timestamp),
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      vertical: 10),
-                                              child: AnimatedDefaultTextStyle(
-                                                duration: const Duration(
-                                                    milliseconds: 220),
-                                                curve: kSonaraSmoothOut,
-                                                style: TextStyle(
-                                                  fontSize: isActive
-                                                      ? baseLyricFont
-                                                      : baseLyricFont * 0.68,
-                                                  fontWeight: isActive
-                                                      ? FontWeight.w900
-                                                      : FontWeight.w700,
-                                                  height: 1.2,
-                                                  color:
-                                                      isActive ? fg : fgMuted,
-                                                ),
-                                                child: Text(line.text),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                    // Inline Lyric Controls (matches video 00:08)
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'Lirik dari LRCLIB',
-                                          style: TextStyle(
-                                            color: fgMuted,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 14),
-                                        TextButton(
-                                          onPressed: () =>
-                                              notifier.setLyricsOffsetMs(
-                                                  audio.lyricsOffsetMs - 500),
-                                          child: Text(
-                                            'Waktu -0.5d',
-                                            style: TextStyle(
-                                                color: fg, fontSize: 12),
-                                          ),
-                                        ),
-                                        TextButton(
-                                          onPressed: () =>
-                                              notifier.setLyricsOffsetMs(
-                                                  audio.lyricsOffsetMs + 500),
-                                          child: Text(
-                                            '+0.5d',
-                                            style: TextStyle(
-                                                color: fg, fontSize: 12),
-                                          ),
-                                        ),
-                                        TextButton(
-                                          onPressed: notifier.cycleLyricsSize,
-                                          child: Text(
-                                            'Ukuran: $lyricSizeLabel',
-                                            style: TextStyle(
-                                                color: fg, fontSize: 12),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 40),
-
-                              // Right: 3D Interactive Artwork or Inline 16:9 Official MV Stage
-                              Expanded(
-                                flex: 4,
-                                child: Center(
-                                  child: audio.videoMode
-                                      ? SonaraInlineMvStage(
-                                          track: track,
-                                          controller: notifier.videoController,
-                                          loadingMv: audio.loadingMv,
-                                          accent: trackAccent,
-                                        )
-                                      : Sonara3dCoverStage(
-                                          track: track,
-                                          isPlaying: audio.isPlaying,
-                                          settings: settings,
-                                          accent: trackAccent,
-                                          maxDimension: 360,
-                                          onSwipeNext: notifier.playNext,
-                                          onSwipePrev: notifier.playPrevious,
-                                        ),
-                                ),
-                              ),
-                            ],
+                            key: ValueKey('desk_stage_${settings.playerLayout}'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 42,
+                              vertical: 12,
+                            ),
+                            child: _buildDesktopPlayerStage(
+                              audio: audio,
+                              notifier: notifier,
+                              settings: settings,
+                              track: track,
+                              trackAccent: trackAccent,
+                              activeIdx: activeIdx,
+                              baseLyricFont: baseLyricFont,
+                              lyricSizeLabel: lyricSizeLabel,
+                              fg: fg,
+                              fgMuted: fgMuted,
+                            ),
                           ),
-                        ),
                   ),
                 ),
 
@@ -1436,6 +1383,351 @@ class _DesktopNowPlayingOverlayState
         ),
         ],
       ),
+    );
+  }
+
+  Widget _buildDesktopLyricsColumn({
+    required AudioState audio,
+    required AudioEngineNotifier notifier,
+    required SonaraSettings settings,
+    required int activeIdx,
+    required double baseLyricFont,
+    required String lyricSizeLabel,
+    required Color fg,
+    required Color fgMuted,
+    bool centered = false,
+  }) {
+    final activeText = audio.lyrics.isNotEmpty
+        ? audio.lyrics[activeIdx.clamp(0, audio.lyrics.length - 1)].text
+        : '';
+    return Column(
+      crossAxisAlignment:
+          centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Expanded(
+          child: audio.lyrics.isEmpty
+              ? Center(
+                  child: Text(
+                    'Lirik belum tersedia untuk lagu ini',
+                    style: TextStyle(
+                      color: fgMuted,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              : ShaderMask(
+                  shaderCallback: (bounds) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.white,
+                      Colors.white,
+                      Colors.transparent,
+                    ],
+                    stops: [0.0, 0.10, 0.88, 1.0],
+                  ).createShader(bounds),
+                  blendMode: BlendMode.dstIn,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    itemCount: audio.lyrics.length,
+                    itemBuilder: (_, i) {
+                      final line = audio.lyrics[i];
+                      final isActive = i == activeIdx;
+                      final dist = (i - activeIdx).abs();
+                      Widget textWidget = AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 240),
+                        curve: kSonaraSmoothOut,
+                        style: TextStyle(
+                          fontSize:
+                              isActive ? baseLyricFont : baseLyricFont * 0.72,
+                          fontWeight:
+                              isActive ? FontWeight.w900 : FontWeight.w700,
+                          height: 1.18,
+                          letterSpacing: isActive ? -0.6 : -0.3,
+                          color: isActive
+                              ? fg
+                              : alphaColor(fg, dist == 1 ? 0.45 : 0.30),
+                        ),
+                        child: Text(
+                          line.text,
+                          textAlign:
+                              centered ? TextAlign.center : TextAlign.left,
+                        ),
+                      );
+                      if (!isActive &&
+                          settings.lyricsLineBlur &&
+                          settings.glassBlur) {
+                        final sigma = dist == 1 ? 0.9 : (dist == 2 ? 1.8 : 2.8);
+                        textWidget = ImageFiltered(
+                          imageFilter:
+                              ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                          child: textWidget,
+                        );
+                      }
+                      return GestureDetector(
+                        onTap: () => notifier.seek(line.timestamp),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: textWidget,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+        ),
+        if (settings.lyricsPauseDots && activeText.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              '•  •  •',
+              style: TextStyle(color: fgMuted, fontSize: 18),
+            ),
+          ),
+        Row(
+          mainAxisAlignment:
+              centered ? MainAxisAlignment.center : MainAxisAlignment.start,
+          children: [
+            Text(
+              audio.lyricsSource.isNotEmpty
+                  ? 'Lirik dari ${audio.lyricsSource}'
+                  : 'Lirik dari LRCLIB',
+              style: TextStyle(
+                color: fgMuted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 14),
+            TextButton(
+              onPressed: () =>
+                  notifier.setLyricsOffsetMs(audio.lyricsOffsetMs - 500),
+              child: Text(
+                'Waktu -0.5d',
+                style: TextStyle(color: fg, fontSize: 12),
+              ),
+            ),
+            TextButton(
+              onPressed: () =>
+                  notifier.setLyricsOffsetMs(audio.lyricsOffsetMs + 500),
+              child: Text(
+                '+0.5d',
+                style: TextStyle(color: fg, fontSize: 12),
+              ),
+            ),
+            TextButton(
+              onPressed: notifier.cycleLyricsSize,
+              child: Text(
+                'Ukuran: $lyricSizeLabel',
+                style: TextStyle(color: fg, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDesktopPlayerStage({
+    required AudioState audio,
+    required AudioEngineNotifier notifier,
+    required SonaraSettings settings,
+    required SonaraTrack track,
+    required Color trackAccent,
+    required int activeIdx,
+    required double baseLyricFont,
+    required String lyricSizeLabel,
+    required Color fg,
+    required Color fgMuted,
+  }) {
+    final artworkStage = audio.videoMode
+        ? SonaraInlineMvStage(
+            track: track,
+            controller: notifier.videoController,
+            loadingMv: audio.loadingMv,
+            accent: trackAccent,
+          )
+        : Sonara3dCoverStage(
+            track: track,
+            isPlaying: audio.isPlaying,
+            settings: settings,
+            accent: trackAccent,
+            maxDimension: 360,
+            onSwipeNext: notifier.playNext,
+            onSwipePrev: notifier.playPrevious,
+          );
+
+    // MODE 1: TEGAK (Vertikal Editorial di tengah)
+    if (settings.playerLayout == 'tegak') {
+      final activeLine = audio.lyrics.isNotEmpty
+          ? audio.lyrics[activeIdx.clamp(0, audio.lyrics.length - 1)].text
+          : '';
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Expanded(
+                flex: 7,
+                child: Center(child: artworkStage),
+              ),
+              if (activeLine.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  activeLine,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // MODE 3: KARTU KACA (Spatial 3 Kolom: Sampul | Kartu Kaca Info | Lirik)
+    if (settings.playerLayout == 'kartu_kaca') {
+      final sigma = settings.glassBlur ? 24.0 : 0.0;
+      return Row(
+        children: [
+          Expanded(
+            flex: 32,
+            child: Center(child: artworkStage),
+          ),
+          const SizedBox(width: 24),
+          Expanded(
+            flex: 30,
+            child: Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                  child: Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: settings.playerCardBg == 'foto_sendiri'
+                          ? alphaColor(const Color(0xFF141724), 0.78)
+                          : Color.alphaBlend(
+                              alphaColor(trackAccent, 0.20),
+                              alphaColor(Colors.white, 0.14),
+                            ),
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(
+                        color: alphaColor(Colors.white, 0.24),
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: alphaColor(trackAccent, 0.26),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${settings.audioQuality} · ${settings.audioPrecision}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          track.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${track.artist} · ${track.album}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: fgMuted, fontSize: 13.5),
+                        ),
+                        const SizedBox(height: 18),
+                        SonaraPlayerScrubber(
+                          position: audio.position,
+                          duration: audio.duration,
+                          reffStart: track.reffStart,
+                          showReffMarker: settings.showReffMarker,
+                          barStyle: settings.playerBarStyle,
+                          isPlaying: audio.isPlaying,
+                          accent: trackAccent,
+                          onSeek: notifier.seek,
+                          onTapReff: notifier.jumpToReff,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 24),
+          Expanded(
+            flex: 38,
+            child: _buildDesktopLyricsColumn(
+              audio: audio,
+              notifier: notifier,
+              settings: settings,
+              activeIdx: activeIdx,
+              baseLyricFont: baseLyricFont * 0.84,
+              lyricSizeLabel: lyricSizeLabel,
+              fg: fg,
+              fgMuted: fgMuted,
+            ),
+          ),
+        ],
+      );
+    }
+
+    // MODE 2: KLASIK (Horizontal 2 Kolom Apple Music: Sampul Kiri + Lirik Kanan)
+    return Row(
+      children: [
+        Expanded(
+          flex: 42,
+          child: Center(child: artworkStage),
+        ),
+        const SizedBox(width: 44),
+        Expanded(
+          flex: 58,
+          child: _buildDesktopLyricsColumn(
+            audio: audio,
+            notifier: notifier,
+            settings: settings,
+            activeIdx: activeIdx,
+            baseLyricFont: baseLyricFont,
+            lyricSizeLabel: lyricSizeLabel,
+            fg: fg,
+            fgMuted: fgMuted,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1806,12 +2098,15 @@ class DesktopQueueDrawer extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 16),
-              SwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Lanjut otomatis'),
-                value: audio.autoContinue,
-                onChanged: notifier.setAutoContinue,
+              Material(
+                type: MaterialType.transparency,
+                child: SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Lanjut otomatis'),
+                  value: audio.autoContinue,
+                  onChanged: notifier.setAutoContinue,
+                ),
               ),
               Row(
                 children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/local_storage_service.dart';
+import '../../core/services/update_dialog.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/settings_provider.dart';
 import '../../core/theme/sonara_tokens.dart';
@@ -59,8 +60,8 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     setState(() => _updateStatus = info.hasUpdate
         ? 'Tersedia v${info.version}'
         : 'Sudah versi terbaru (v${UpdateService.currentVersion})');
-    if (info.hasUpdate && info.downloadUrl.isNotEmpty) {
-      await UpdateService.openDownloadUrl(info.downloadUrl);
+    if (info.hasUpdate) {
+      await showSonaraUpdateDialog(context, info);
     }
   }
 
@@ -423,16 +424,28 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: SonaraColorPreset.values
-                      .map(
-                        (p) => ChoiceChip(
-                          label: Text(presetLabel(p)),
-                          selected: s.colorPreset == p,
-                          onSelected: (_) =>
-                              n.update(s.copyWith(colorPreset: p)),
+                  children: SonaraColorPreset.values.map((p) {
+                    final swatch = presetSwatchColor(p);
+                    final selected = s.colorPreset == p;
+                    return ChoiceChip(
+                      avatar: Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: swatch,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white,
+                            width: selected ? 2.0 : 1.0,
+                          ),
                         ),
-                      )
-                      .toList(),
+                      ),
+                      label: Text(presetLabel(p)),
+                      selected: selected,
+                      onSelected: (_) =>
+                          n.update(s.copyWith(colorPreset: p)),
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 14),
                 MiniPlayerMaterialPreview(material: s.miniPlayerMaterial),

@@ -391,6 +391,7 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
       title: 'Home',
       eyebrow: _formattedDate(),
       glow: settings.dynamicCoverInMusic ? glowColor : c.accent,
+      onRefresh: notifier.refreshPopularCatalog,
       actions: [
         SonaraCircleButton(
           icon: Icons.search_rounded,
@@ -458,17 +459,18 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
             },
           ),
           SizedBox(
-            height: 186,
+            height: 204,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
               physics: const BouncingScrollPhysics(),
               itemCount: audio.library.take(8).length,
-              separatorBuilder: (_, __) => const SizedBox(width: 14),
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
               itemBuilder: (context, idx) {
                 final track = audio.library[idx];
                 final isCurrent = audio.currentTrack?.id == track.id;
                 return SizedBox(
-                  width: 136,
+                  width: 152,
                   child: SonaraPressable(
                     onTap: () {
                       HapticFeedback.selectionClick();
@@ -481,15 +483,15 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
                         Stack(
                           children: [
                             Container(
-                              width: 136,
-                              height: 136,
+                              width: 152,
+                              height: 152,
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(12),
                                 boxShadow: [
                                   BoxShadow(
                                     color: alphaColor(
                                       Colors.black,
-                                      c.isDark ? 0.28 : 0.08,
+                                      c.isDark ? 0.26 : 0.08,
                                     ),
                                     blurRadius: 14,
                                     offset: const Offset(0, 6),
@@ -499,8 +501,8 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
                               child: SonaraArtworkBox(
                                 artworkUrl: track.artworkUrl,
                                 accentHex: track.accentHex,
-                                borderRadius: 16,
-                                iconSize: 34,
+                                borderRadius: 12,
+                                iconSize: 36,
                               ),
                             ),
                             if (isCurrent)
@@ -570,10 +572,11 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
         ),
         const SizedBox(height: 14),
 
-        SonaraGroup(
+        // Borderless Apple Music editorial mix header & track list
+        Column(
           children: [
-            // Featured Mix Header inside the group
             InkWell(
+              borderRadius: BorderRadius.circular(14),
               onTap: () {
                 if (sortedTracks.isNotEmpty) {
                   HapticFeedback.lightImpact();
@@ -582,7 +585,7 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
                 }
               },
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                padding: const EdgeInsets.fromLTRB(0, 6, 0, 12),
                 child: Row(
                   children: [
                     _collage2x2(sortedTracks, size: 54),
@@ -611,12 +614,12 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: c.ink,
+                        color: alphaColor(c.accent, 0.14),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         Icons.play_arrow_rounded,
-                        color: c.canvas,
+                        color: c.accent,
                         size: 22,
                       ),
                     ),
@@ -625,7 +628,7 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
               ),
             ),
             if (sortedTracks.isNotEmpty)
-              Divider(height: 1, color: c.hairline),
+              Divider(height: 1, thickness: 0.6, color: c.hairline),
             ...List.generate(sortedTracks.take(10).length, (i) {
               final track = sortedTracks[i];
               final isLast = i == sortedTracks.take(10).length - 1;
@@ -635,6 +638,7 @@ class _BerandaScreenState extends ConsumerState<BerandaScreen> {
                 isPlaying: audio.isPlaying,
                 swipeEnabled: settings.swipeSongInList,
                 showDivider: !isLast,
+                leftPadding: 0,
                 onTap: () {
                   notifier.playTrack(track);
                   showNowPlayingSheet(context);
@@ -1028,6 +1032,7 @@ class _SonaraTrackRow extends StatelessWidget {
   final bool isPlaying;
   final bool swipeEnabled;
   final bool showDivider;
+  final double leftPadding;
   final VoidCallback onTap;
   final VoidCallback onMore;
 
@@ -1037,6 +1042,7 @@ class _SonaraTrackRow extends StatelessWidget {
     required this.isPlaying,
     required this.swipeEnabled,
     required this.showDivider,
+    this.leftPadding = 14,
     required this.onTap,
     required this.onMore,
   });
@@ -1051,7 +1057,7 @@ class _SonaraTrackRow extends StatelessWidget {
         onTap();
       },
       child: Padding(
-        padding: const EdgeInsets.only(left: 14),
+        padding: EdgeInsets.only(left: leftPadding),
         child: Row(
           children: [
             SizedBox(
@@ -1060,17 +1066,17 @@ class _SonaraTrackRow extends StatelessWidget {
               child: SonaraArtworkBox(
                 artworkUrl: track.artworkUrl,
                 accentHex: track.accentHex,
-                borderRadius: 10,
+                borderRadius: 8,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Container(
-                padding: const EdgeInsets.fromLTRB(0, 11, 8, 11),
+                padding: const EdgeInsets.fromLTRB(0, 11, 4, 11),
                 decoration: BoxDecoration(
                   border: showDivider
                       ? Border(
-                          bottom: BorderSide(color: c.hairline, width: 0.8),
+                          bottom: BorderSide(color: c.hairline, width: 0.6),
                         )
                       : null,
                 ),
